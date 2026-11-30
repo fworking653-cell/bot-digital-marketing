@@ -4,8 +4,27 @@ import sqlite3 from 'sqlite3';
 
 const dbDir = path.join(process.cwd(), 'data');
 const dbPath = path.join(dbDir, 'bot.db');
+const seedDbPath = path.join(process.cwd(), 'initial_data', 'bot.db');
+const seedQrPath = path.join(process.cwd(), 'initial_data', 'aba_qr.png');
+const targetQrPath = path.join(dbDir, 'aba_qr.png');
 
 fs.mkdirSync(dbDir, { recursive: true });
+
+// Auto-seed volume on first mount if empty
+if (!fs.existsSync(dbPath) && fs.existsSync(seedDbPath)) {
+  try {
+    fs.copyFileSync(seedDbPath, dbPath);
+    console.log('✅ Initialized persistent volume with existing user database!');
+  } catch (err) {
+    console.error('Failed to copy seed database to volume:', err);
+  }
+}
+
+if (!fs.existsSync(targetQrPath) && fs.existsSync(seedQrPath)) {
+  try {
+    fs.copyFileSync(seedQrPath, targetQrPath);
+  } catch {}
+}
 
 const db = new sqlite3.Database(dbPath);
 
