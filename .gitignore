@@ -15,7 +15,6 @@ yarn-error.log*
 package-lock.json.bak
 
 # 3. Live SQLite Database Files & Customer Data
-data/*.db
 data/*.db-journal
 data/*.db-shm
 data/*.db-wal
