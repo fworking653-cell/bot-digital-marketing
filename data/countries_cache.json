@@ -1,0 +1,884 @@
+{
+  "UZ": {
+    "name": "Uzbekistan 🇺🇿",
+    "code_Num": "40",
+    "code": "UZ",
+    "qty": 585,
+    "price": 0.63
+  },
+  "BD": {
+    "name": "Bangladesh 🇧🇩",
+    "code_Num": "60",
+    "code": "BD",
+    "qty": 2286,
+    "price": 0.29
+  },
+  "SA": {
+    "name": "Saudi Arabia 🇸🇦",
+    "code_Num": "53",
+    "code": "SA",
+    "qty": 85,
+    "price": 0.82
+  },
+  "RU": {
+    "name": "Russia 🇷🇺",
+    "code_Num": "0",
+    "code": "RU",
+    "qty": 11,
+    "price": 1.55
+  },
+  "IT": {
+    "name": "Italy 🇮🇹",
+    "code_Num": "86",
+    "code": "IT",
+    "qty": 194,
+    "price": 1.16
+  },
+  "MX": {
+    "name": "Mexico 🇲🇽",
+    "code_Num": "54",
+    "code": "MX",
+    "qty": 192,
+    "price": 0.48
+  },
+  "KZ": {
+    "name": "Kazakhstan 🇰🇿",
+    "code_Num": "2",
+    "code": "KZ",
+    "qty": 184,
+    "price": 1.06
+  },
+  "UA": {
+    "name": "Ukraine 🇺🇦",
+    "code_Num": "1",
+    "code": "UA",
+    "qty": 77,
+    "price": 1.94
+  },
+  "YE": {
+    "name": "Yemen 🇾🇪",
+    "code_Num": "30",
+    "code": "YE",
+    "qty": 172,
+    "price": 0.29
+  },
+  "PT": {
+    "name": "Portugal 🇵🇹",
+    "code_Num": "117",
+    "code": "PT",
+    "qty": 474,
+    "price": 1.35
+  },
+  "US": {
+    "name": "United States 🇺🇸",
+    "code_Num": "187",
+    "code": "US",
+    "qty": 1461,
+    "price": 0.32
+  },
+  "EG": {
+    "name": "Egypt 🇪🇬",
+    "code_Num": "21",
+    "code": "EG",
+    "qty": 327,
+    "price": 0.53
+  },
+  "IQ": {
+    "name": "Iraq 🇮🇶",
+    "code_Num": "47",
+    "code": "IQ",
+    "qty": 335,
+    "price": 1.35
+  },
+  "VE": {
+    "name": "Venezuela 🇻🇪",
+    "code_Num": "70",
+    "code": "VE",
+    "qty": 238,
+    "price": 0.82
+  },
+  "CO": {
+    "name": "Colombia 🇨🇴",
+    "code_Num": "33",
+    "code": "CO",
+    "qty": 1864,
+    "price": 0.29
+  },
+  "FR": {
+    "name": "France 🇫🇷",
+    "code_Num": "78",
+    "code": "FR",
+    "qty": 122,
+    "price": 1.16
+  },
+  "AR": {
+    "name": "Argentina 🇦🇷",
+    "code_Num": "39",
+    "code": "AR",
+    "qty": 257,
+    "price": 0.72
+  },
+  "NL": {
+    "name": "Netherlands 🇳🇱",
+    "code_Num": "48",
+    "code": "NL",
+    "qty": 149,
+    "price": 1.16
+  },
+  "GB": {
+    "name": "United Kingdom 🇬🇧",
+    "code_Num": "16",
+    "code": "GB",
+    "qty": 142,
+    "price": 0.53
+  },
+  "HK": {
+    "name": "Hong Kong 🇭🇰",
+    "code_Num": "14",
+    "code": "HK",
+    "qty": 745,
+    "price": 0.87
+  },
+  "TH": {
+    "name": "Thailand 🇹🇭",
+    "code_Num": "52",
+    "code": "TH",
+    "qty": 445,
+    "price": 0.58
+  },
+  "WS": {
+    "name": "Samoa 🇼🇸",
+    "code_Num": "198",
+    "code": "WS",
+    "qty": 62,
+    "price": 1.16
+  },
+  "ES": {
+    "name": "Spain 🇪🇸",
+    "code_Num": "56",
+    "code": "ES",
+    "qty": 216,
+    "price": 1.26
+  },
+  "TN": {
+    "name": "Tunisia 🇹🇳",
+    "code_Num": "89",
+    "code": "TN",
+    "qty": 191,
+    "price": 0.67
+  },
+  "SN": {
+    "name": "Senegal 🇸🇳",
+    "code_Num": "61",
+    "code": "SN",
+    "qty": 148,
+    "price": 0.43
+  },
+  "MA": {
+    "name": "Morocco 🇲🇦",
+    "code_Num": "37",
+    "code": "MA",
+    "qty": 475,
+    "price": 0.38
+  },
+  "IN": {
+    "name": "India 🇮🇳",
+    "code_Num": "22",
+    "code": "IN",
+    "qty": 1874,
+    "price": 0.29
+  },
+  "LB": {
+    "name": "Lebanon 🇱🇧",
+    "code_Num": "153",
+    "code": "LB",
+    "qty": 150,
+    "price": 0.97
+  },
+  "GH": {
+    "name": "Ghana 🇬🇭",
+    "code_Num": "38",
+    "code": "GH",
+    "qty": 502,
+    "price": 0.58
+  },
+  "IR": {
+    "name": "Iran 🇮🇷",
+    "code_Num": "57",
+    "code": "IR",
+    "qty": 14,
+    "price": 0.48
+  },
+  "AE": {
+    "name": "Uni Emirat Arab 🇦🇪",
+    "code_Num": "95",
+    "code": "AE",
+    "qty": 4,
+    "price": 1.55
+  },
+  "GE": {
+    "name": "Georgia 🇬🇪",
+    "code_Num": "128",
+    "code": "GE",
+    "qty": 49,
+    "price": 1.21
+  },
+  "SL": {
+    "name": "Sierra Leone 🇸🇱",
+    "code_Num": "115",
+    "code": "SL",
+    "qty": 199,
+    "price": 0.53
+  },
+  "PG": {
+    "name": "Babo 🇵🇬",
+    "code_Num": "79",
+    "code": "PG",
+    "qty": 46,
+    "price": 0.67
+  },
+  "PK": {
+    "name": "Pakistan 🇵🇰",
+    "code_Num": "66",
+    "code": "PK",
+    "qty": 191,
+    "price": 0.43
+  },
+  "AF": {
+    "name": "Afghanistan 🇦🇫",
+    "code_Num": "74",
+    "code": "AF",
+    "qty": 2,
+    "price": 0.38
+  },
+  "TZ": {
+    "name": "Tanzania 🇹🇿",
+    "code_Num": "9",
+    "code": "TZ",
+    "qty": 48,
+    "price": 0.33
+  },
+  "GT": {
+    "name": "Guatemala 🇬🇹",
+    "code_Num": "94",
+    "code": "GT",
+    "qty": 1400,
+    "price": 0.92
+  },
+  "LK": {
+    "name": "Sri Lanka 🇱🇰",
+    "code_Num": "64",
+    "code": "LK",
+    "qty": 658,
+    "price": 0.58
+  },
+  "JO": {
+    "name": "Jordan 🇯🇴",
+    "code_Num": "116",
+    "code": "JO",
+    "qty": 47,
+    "price": 0.77
+  },
+  "SY": {
+    "name": "Syria 🇸🇾",
+    "code_Num": "110",
+    "code": "SY",
+    "qty": 607,
+    "price": 0.53
+  },
+  "PS": {
+    "name": "Palestine 🇵🇸",
+    "code_Num": "188",
+    "code": "PS",
+    "qty": 5,
+    "price": 1.45
+  },
+  "ID": {
+    "name": "Indonesia 🇮🇩",
+    "code_Num": "6",
+    "code": "ID",
+    "qty": 243,
+    "price": 0.29
+  },
+  "SD": {
+    "name": "Sudan 🇸🇩",
+    "code_Num": "98",
+    "code": "SD",
+    "qty": 1995,
+    "price": 0.82
+  },
+  "PR": {
+    "name": "Puerto Rico 🇵🇷",
+    "code_Num": "97",
+    "code": "PR",
+    "qty": 56,
+    "price": 0.53
+  },
+  "SZ": {
+    "name": "Eswatini 🇸🇿",
+    "code_Num": "215",
+    "code": "SZ",
+    "qty": 14,
+    "price": 0.53
+  },
+  "TW": {
+    "name": "Taiwan 🇹🇼",
+    "code_Num": "55",
+    "code": "TW",
+    "qty": 29,
+    "price": 1.35
+  },
+  "NG": {
+    "name": "Nigeria 🇳🇬",
+    "code_Num": "19",
+    "code": "NG",
+    "qty": 17,
+    "price": 0.29
+  },
+  "IL": {
+    "name": "Israel 🇮🇱",
+    "code_Num": "13",
+    "code": "IL",
+    "qty": 410,
+    "price": 0.82
+  },
+  "CN": {
+    "name": "China 🇨🇳",
+    "code_Num": "3",
+    "code": "CN",
+    "qty": 995,
+    "price": 0.43
+  },
+  "PH": {
+    "name": "Philippines 🇵🇭",
+    "code_Num": "4",
+    "code": "PH",
+    "qty": 187,
+    "price": 0.43
+  },
+  "MW": {
+    "name": "Malawi 🇲🇼",
+    "code_Num": "137",
+    "code": "MW",
+    "qty": 160,
+    "price": 0.77
+  },
+  "IE": {
+    "name": "Ireland 🇮🇪",
+    "code_Num": "23",
+    "code": "IE",
+    "qty": 19,
+    "price": 0.63
+  },
+  "AT": {
+    "name": "Austria 🇦🇹",
+    "code_Num": "50",
+    "code": "AT",
+    "qty": 198,
+    "price": 0.72
+  },
+  "RO": {
+    "name": "Romania 🇷🇴",
+    "code_Num": "32",
+    "code": "RO",
+    "qty": 774,
+    "price": 1.16
+  },
+  "SI": {
+    "name": "Slovenia 🇸🇮",
+    "code_Num": "59",
+    "code": "SI",
+    "qty": 8,
+    "price": 1.35
+  },
+  "NI": {
+    "name": "Nicaragua 🇳🇮",
+    "code_Num": "90",
+    "code": "NI",
+    "qty": 906,
+    "price": 0.97
+  },
+  "NP": {
+    "name": "Nepal 🇳🇵",
+    "code_Num": "81",
+    "code": "NP",
+    "qty": 331,
+    "price": 0.43
+  },
+  "UG": {
+    "name": "Uganda 🇺🇬",
+    "code_Num": "75",
+    "code": "UG",
+    "qty": 38,
+    "price": 0.48
+  },
+  "MN": {
+    "name": "Mongolia 🇲🇳",
+    "code_Num": "72",
+    "code": "MN",
+    "qty": 15,
+    "price": 0.97
+  },
+  "CA": {
+    "name": "Canada 🇨🇦",
+    "code_Num": "36",
+    "code": "CA",
+    "qty": 166,
+    "price": 0.32
+  },
+  "ZM": {
+    "name": "Zambia 🇿🇲",
+    "code_Num": "147",
+    "code": "ZM",
+    "qty": 166,
+    "price": 0.53
+  },
+  "SO": {
+    "name": "Somalia 🇸🇴",
+    "code_Num": "100",
+    "code": "SO",
+    "qty": 348,
+    "price": 0.97
+  },
+  "HR": {
+    "name": "Croatia 🇭🇷",
+    "code_Num": "45",
+    "code": "HR",
+    "qty": 37,
+    "price": 0.87
+  },
+  "PL": {
+    "name": "Poland 🇵🇱",
+    "code_Num": "15",
+    "code": "PL",
+    "qty": 260,
+    "price": 0.63
+  },
+  "KE": {
+    "name": "Kenya 🇰🇪",
+    "code_Num": "8",
+    "code": "KE",
+    "qty": 4621,
+    "price": 0.43
+  },
+  "SV": {
+    "name": "El Salvador 🇸🇻",
+    "code_Num": "101",
+    "code": "SV",
+    "qty": 575,
+    "price": 0.97
+  },
+  "MM": {
+    "name": "Myanmar 🇲🇲",
+    "code_Num": "5",
+    "code": "MM",
+    "qty": 602,
+    "price": 0.29
+  },
+  "LY": {
+    "name": "Libya 🇱🇾",
+    "code_Num": "102",
+    "code": "LY",
+    "qty": 4,
+    "price": 0.72
+  },
+  "BO": {
+    "name": "Bolivia 🇧🇴",
+    "code_Num": "92",
+    "code": "BO",
+    "qty": 77,
+    "price": 0.97
+  },
+  "FJ": {
+    "name": "Fiji 🇫🇯",
+    "code_Num": "189",
+    "code": "FJ",
+    "qty": 231,
+    "price": 0.97
+  },
+  "TO": {
+    "name": "Tonga 🇹🇴",
+    "code_Num": "197",
+    "code": "TO",
+    "qty": 22,
+    "price": 0.82
+  },
+  "CR": {
+    "name": "Costa Rica 🇨🇷",
+    "code_Num": "93",
+    "code": "CR",
+    "qty": 1226,
+    "price": 0.63
+  },
+  "JP": {
+    "name": "Japan 🇯🇵",
+    "code_Num": "182",
+    "code": "JP",
+    "qty": 152,
+    "price": 0.82
+  },
+  "NO": {
+    "name": "Norway 🇳🇴",
+    "code_Num": "174",
+    "code": "NO",
+    "qty": 232,
+    "price": 2.13
+  },
+  "CH": {
+    "name": "Switzerland 🇨🇭",
+    "code_Num": "173",
+    "code": "CH",
+    "qty": 40,
+    "price": 1.94
+  },
+  "DK": {
+    "name": "Denmark 🇩🇰",
+    "code_Num": "172",
+    "code": "DK",
+    "qty": 143,
+    "price": 2.91
+  },
+  "CL": {
+    "name": "Chile 🇨🇱",
+    "code_Num": "151",
+    "code": "CL",
+    "qty": 365,
+    "price": 0.38
+  },
+  "CU": {
+    "name": "Cuba 🇨🇺",
+    "code_Num": "113",
+    "code": "CU",
+    "qty": 880,
+    "price": 0.58
+  },
+  "PA": {
+    "name": "Panama 🇵🇦",
+    "code_Num": "112",
+    "code": "PA",
+    "qty": 1582,
+    "price": 0.82
+  },
+  "QA": {
+    "name": "Qatar 🇶🇦",
+    "code_Num": "111",
+    "code": "QA",
+    "qty": 3,
+    "price": 1.64
+  },
+  "OM": {
+    "name": "Oman 🇴🇲",
+    "code_Num": "107",
+    "code": "OM",
+    "qty": 105,
+    "price": 1.26
+  },
+  "KW": {
+    "name": "Kuwait 🇰🇼",
+    "code_Num": "100",
+    "code": "KW",
+    "qty": 9,
+    "price": 1.84
+  },
+  "AM": {
+    "name": "Armenia 🇦🇲",
+    "code_Num": "148",
+    "code": "AM",
+    "qty": 2,
+    "price": 0.77
+  },
+  "AO": {
+    "name": "Angola 🇦🇴",
+    "code_Num": "76",
+    "code": "AO",
+    "qty": 24,
+    "price": 0.58
+  },
+  "TD": {
+    "name": "Chad 🇹🇩",
+    "code_Num": "42",
+    "code": "TD",
+    "qty": 130,
+    "price": 0.63
+  },
+  "DZ": {
+    "name": "Algeria 🇩🇿",
+    "code_Num": "58",
+    "code": "DZ",
+    "qty": 391,
+    "price": 0.43
+  },
+  "SG": {
+    "name": "Singapore 🇸🇬",
+    "code_Num": "192",
+    "code": "SG",
+    "qty": 30,
+    "price": 2.61
+  },
+  "MT": {
+    "name": "Malta 🇲🇹",
+    "code_Num": "199",
+    "code": "MT",
+    "qty": 20,
+    "price": 1.26
+  },
+  "BH": {
+    "name": "Bahrain 🇧🇭",
+    "code_Num": "145",
+    "code": "BH",
+    "qty": 75,
+    "price": 2.32
+  },
+  "DE": {
+    "name": "Germany 🇩🇪",
+    "code_Num": "43",
+    "code": "DE",
+    "qty": 151,
+    "price": 1.26
+  },
+  "BR": {
+    "name": "Brazil 🇧🇷",
+    "code_Num": "73",
+    "code": "BR",
+    "qty": 57,
+    "price": 0.53
+  },
+  "MV": {
+    "name": "Maldives 🇲🇻",
+    "code_Num": "159",
+    "code": "MV",
+    "qty": 49,
+    "price": 0.82
+  },
+  "CZ": {
+    "name": "Czech Republic 🇨🇿",
+    "code_Num": "63",
+    "code": "CZ",
+    "qty": 80,
+    "price": 0.77
+  },
+  "BE": {
+    "name": "Belgium 🇧🇪",
+    "code_Num": "82",
+    "code": "BE",
+    "qty": 9,
+    "price": 1.35
+  },
+  "NZ": {
+    "name": "New Zealand 🇳🇿",
+    "code_Num": "67",
+    "code": "NZ",
+    "qty": 46,
+    "price": 1.35
+  },
+  "KI": {
+    "name": "Kiribati 🇰🇮",
+    "code_Num": "212",
+    "code": "KI",
+    "qty": 15,
+    "price": 1.26
+  },
+  "SB": {
+    "name": "Solomon Islands 🇸🇧",
+    "code_Num": "193",
+    "code": "SB",
+    "qty": 19,
+    "price": 0.77
+  },
+  "AW": {
+    "name": "Aruba 🇦🇼",
+    "code_Num": "179",
+    "code": "AW",
+    "qty": 9,
+    "price": 1.35
+  },
+  "DJ": {
+    "name": "Djibouti 🇩🇯",
+    "code_Num": "168",
+    "code": "DJ",
+    "qty": 9,
+    "price": 0.77
+  },
+  "AL": {
+    "name": "Albania 🇦🇱",
+    "code_Num": "155",
+    "code": "AL",
+    "qty": 28,
+    "price": 0.82
+  },
+  "KM": {
+    "name": "Comoros 🇰🇲",
+    "code_Num": "133",
+    "code": "KM",
+    "qty": 39,
+    "price": 0.72
+  },
+  "EC": {
+    "name": "Ecuador 🇪🇨",
+    "code_Num": "105",
+    "code": "EC",
+    "qty": 1196,
+    "price": 0.53
+  },
+  "HT": {
+    "name": "Haiti 🇭🇹",
+    "code_Num": "26",
+    "code": "HT",
+    "qty": 1153,
+    "price": 0.97
+  },
+  "AZ": {
+    "name": "Azerbaijan 🇦🇿",
+    "code_Num": "35",
+    "code": "AZ",
+    "qty": 57,
+    "price": 1.26
+  },
+  "LU": {
+    "name": "Luxembourg 🇱🇺",
+    "code_Num": "165",
+    "code": "LU",
+    "qty": 7,
+    "price": 1.35
+  },
+  "SC": {
+    "name": "Seychelles 🇸🇨",
+    "code_Num": "184",
+    "code": "SC",
+    "qty": 200,
+    "price": 0.87
+  },
+  "GD": {
+    "name": "Grenada 🇬🇩",
+    "code_Num": "127",
+    "code": "GD",
+    "qty": 6,
+    "price": 0.67
+  },
+  "CI": {
+    "name": "Ivory Coast 🇨🇮",
+    "code_Num": "27",
+    "code": "CI",
+    "qty": 100,
+    "price": 0.67
+  },
+  "AI": {
+    "name": "Anguilla 🇦🇮",
+    "code_Num": "181",
+    "code": "AI",
+    "qty": 64,
+    "price": 0.97
+  },
+  "VC": {
+    "name": "Grenadines 🇻🇨",
+    "code_Num": "166",
+    "code": "VC",
+    "qty": 41,
+    "price": 0.58
+  },
+  "LC": {
+    "name": "Lucia 🇱🇨",
+    "code_Num": "164",
+    "code": "LC",
+    "qty": 19,
+    "price": 0.77
+  },
+  "ST": {
+    "name": "Príncipe 🇸🇹",
+    "code_Num": "178",
+    "code": "ST",
+    "qty": 25,
+    "price": 0.87
+  },
+  "MU": {
+    "name": "Mauritius 🇲🇺",
+    "code_Num": "157",
+    "code": "MU",
+    "qty": 40,
+    "price": 0.67
+  },
+  "LS": {
+    "name": "Lesotho 🇱🇸",
+    "code_Num": "136",
+    "code": "LS",
+    "qty": 3,
+    "price": 0.67
+  },
+  "BW": {
+    "name": "Botswana 🇧🇼",
+    "code_Num": "123",
+    "code": "BW",
+    "qty": 49,
+    "price": 0.63
+  },
+  "DM": {
+    "name": "Dominica 🇩🇲",
+    "code_Num": "126",
+    "code": "DM",
+    "qty": 10,
+    "price": 0.67
+  },
+  "BZ": {
+    "name": "Belize 🇧🇿",
+    "code_Num": "124",
+    "code": "BZ",
+    "qty": 66,
+    "price": 1.16
+  },
+  "GA": {
+    "name": "Gabon 🇬🇦",
+    "code_Num": "154",
+    "code": "GA",
+    "qty": 13,
+    "price": 0.82
+  },
+  "BT": {
+    "name": "Bhutan 🇧🇹",
+    "code_Num": "158",
+    "code": "BT",
+    "qty": 26,
+    "price": 1.55
+  },
+  "CG": {
+    "name": "Congo 🇨🇬",
+    "code_Num": "150",
+    "code": "CG",
+    "qty": 50,
+    "price": 0.67
+  },
+  "PW": {
+    "name": "Palau 🇵🇼",
+    "code_Num": "174",
+    "code": "PW",
+    "qty": 2,
+    "price": 1.74
+  },
+  "LT": {
+    "name": "Lithuania 🇱🇹",
+    "code_Num": "13",
+    "code": "LT",
+    "qty": 22,
+    "price": 1.26
+  },
+  "GR": {
+    "name": "Greece 🇬🇷",
+    "code_Num": "12",
+    "code": "GR",
+    "qty": 7,
+    "price": 0.97
+  },
+  "MG": {
+    "name": "Madagascar 🇲🇬",
+    "code_Num": "17",
+    "code": "MG",
+    "qty": 911,
+    "price": 0.53
+  },
+  "BS": {
+    "name": "Bahamas 🇧🇸",
+    "code_Num": "224",
+    "code": "BS",
+    "qty": 30,
+    "price": 0.77
+  }
+}

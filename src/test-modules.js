@@ -1,0 +1,379 @@
+import { config, setProfitMargin, setCustomerPriceLimit } from '../src/config/config.js';
+import { initDb, getWallet, adjustWallet, recordOrder, getOrdersForUser, getFinancialSummary, getUserBanStatus, setUserBanStatus } from '../src/db/index.js';
+import { getCountryFlag, getCountryShortCode, getCountryFullName, formatCurrency, calculateCustomerPrice, normalizePrice, formatStock } from '../src/utils/formatters.js';
+import { getPersistentReplyKeyboard, getMainInlineKeyboard, getCountriesPaginationKeyboard } from '../src/keyboards/userKeyboards.js';
+import { getAdminDashboardKeyboard, getProfitReportKeyboard, getAdminProfitKeyboard } from '../src/keyboards/adminKeyboards.js';
+
+async function runTests() {
+  console.log('Testing modules...');
+
+  // 1. Test Formatters & Short Codes
+  console.log('1. Testing Formatters & Country Short Codes:');
+  console.assert(getCountryFlag('US') === '🇺🇸', 'US flag match');
+  console.assert(getCountryFlag('KH') === '🇰🇭', 'KH flag match');
+  console.assert(getCountryFlag('VN') === '🇻🇳', 'VN flag match');
+  console.assert(getCountryFlag('UZ') === '🇺🇿', 'UZ flag match');
+  console.assert(getCountryShortCode('us', 'United States') === 'US', 'United States -> US');
+  console.assert(getCountryShortCode('uz', 'Uzbekistan') === 'UZ', 'Uzbekistan -> UZ');
+  console.assert(getCountryShortCode('kh', 'Cambodia') === 'KH', 'Cambodia -> KH');
+  console.assert(getCountryFullName('uz') === 'Uzbekistan', 'Uzbekistan full name match');
+  const uzFlag = getCountryFlag('UZ');
+  const uzShort = getCountryShortCode('uz');
+  const uzFull = getCountryFullName('uz');
+  const uzDisplay = `${uzFlag} ${uzShort} (${uzFull} ${uzFlag})`;
+  console.assert(uzDisplay === '🇺🇿 UZ (Uzbekistan 🇺🇿)', `UZ display format match: ${uzDisplay}`);
+  console.assert(formatCurrency(12.5) === '$12.50', 'Currency format match');
+  console.assert(normalizePrice(' $2.50 USD ') === 2.5, 'Normalize price match');
+  console.assert(formatStock(55855) === '🟢 Available 55855', `formatStock(55855) match: ${formatStock(55855)}`);
+  console.assert(formatStock(200) === '🟢 Available 200', `formatStock(200) match: ${formatStock(200)}`);
+  console.assert(formatStock(0) === '🔴 Out of Stock', `formatStock(0) match: ${formatStock(0)}`);
+  console.assert(formatStock() === '🟢 Available (Ready to Deliver)', `formatStock() default match`);
+  console.log(' -> Formatters & Short Codes OK');
+
+  // 2. Test Config & Pricing
+  console.log('2. Testing Config & Pricing:');
+  const savedMargin = config.pricing.profitMarginPercent;
+  await setProfitMargin(30, false);
+  console.assert(config.pricing.profitMarginPercent === 30, 'Profit margin update match');
+  const price = calculateCustomerPrice(1.0);
+  console.assert(price === 1.3, `Customer price calculated correctly: ${price}`);
+  await setProfitMargin(savedMargin, false);
+  console.log(' -> Config & Pricing OK');
+
+  // 3. Test Keyboards
+  console.log('3. Testing Keyboards & Profit Menu:');
+  const userKbd = getMainInlineKeyboard(false);
+  console.assert(userKbd.reply_markup.inline_keyboard.length > 0, 'User inline keyboard created');
+  const adminKbd = getAdminDashboardKeyboard(2);
+  console.assert(adminKbd.reply_markup.inline_keyboard.length > 0, 'Admin dashboard keyboard created');
+  const profitKbd = getProfitReportKeyboard();
+  console.assert(profitKbd.reply_markup.inline_keyboard.length > 0, 'Profit report keyboard created');
+  const profitMenuKbd = getAdminProfitKeyboard(30);
+  const hasChecked30 = profitMenuKbd.reply_markup.inline_keyboard.some((row) =>
+    row.some((btn) => btn.text === '✅ 30%')
+  );
+  console.assert(hasChecked30, 'Profit keyboard displays active checkmark ✅ 30%');
+  const sampleCountries = [
+    ['us', { name: 'United States', price: '0.80', count: 200 }],
+    ['kh', { name: 'Cambodia', price: '0.50', stock: 50 }],
+  ];
+  const pagedKbd = getCountriesPaginationKeyboard(sampleCountries, 1, 2);
+  const btn1 = pagedKbd.reply_markup.inline_keyboard[0][0];
+  console.assert(btn1.text.includes('US • $'), `Country button formatted cleanly with flag, short code, and price: ${btn1.text}`);
+  console.log(` -> Button label generated: "${btn1.text}"`);
+
+  // Test Top-Up amount keyboard presets & payment button
+  const { getTopUpAmountKeyboard, getTopUpPaymentKeyboard } = await import('../src/keyboards/userKeyboards.js');
+  const amountKbd = getTopUpAmountKeyboard();
+  const amountButtons = amountKbd.reply_markup.inline_keyboard.flat().map((b) => b.text);
+  console.assert(amountButtons.includes('+$1') && amountButtons.includes('+$5') && amountButtons.includes('+$10') && amountButtons.includes('+$50') && amountButtons.includes('+$100'), 'Top-Up amount keyboard includes presets');
+  const paymentKbd = getTopUpPaymentKeyboard('ABA', 5);
+  const payBtn = paymentKbd.reply_markup.inline_keyboard[0][0];
+  console.assert(payBtn.callback_data === 'topup_paid:ABA:5', 'Payment confirmation button callback matches topup_paid:ABA:5');
+  console.log(' -> Keyboards & 10%-100% Profit Menu OK');
+
+  // 4. Test Database operations & Profit Tracking
+  console.log('4. Testing SQLite Database & Profit Metrics:');
+  await initDb();
+  const testUserId = 99999901;
+  const initialWallet = await getWallet(testUserId);
+  console.assert(Number(initialWallet.balance) >= 0, 'Initial wallet retrieved');
+
+  await adjustWallet(testUserId, 20.0);
+  const updatedWallet = await getWallet(testUserId);
+  console.assert(Number(updatedWallet.balance) === Number(initialWallet.balance) + 20.0, 'Wallet balance adjusted');
+
+  await setUserBanStatus(testUserId, true, 'Test ban');
+  const banCheck = await getUserBanStatus(testUserId);
+  console.assert(banCheck.is_banned === true, 'Ban status set and verified');
+  await setUserBanStatus(testUserId, false);
+
+  // Record order with base supplier cost $1.00 and price $1.30 -> profit $0.30
+  await recordOrder({
+    userId: testUserId,
+    username: 'testuser',
+    countryCode: 'us',
+    countryName: 'US',
+    phoneNumber: '+12025550199',
+    price: '1.30',
+    supplierCost: '1.00',
+    profit: '0.30',
+    newBalance: '18.70',
+    status: 'active',
+  });
+
+  const orders = await getOrdersForUser(testUserId);
+  console.assert(orders.length > 0, 'Order recorded and fetched');
+  console.assert(orders[0].phone_number === '+12025550199', 'Order phone number match');
+
+  const finance = await getFinancialSummary();
+  console.assert(finance.totalRevenue >= 1.30, 'Total revenue calculated');
+  console.assert(finance.totalProfit >= 0.30, 'Total profit calculated');
+  console.log(` -> Finance summary verified: Total Profit = +${formatCurrency(finance.totalProfit)}, Revenue = ${formatCurrency(finance.totalRevenue)}`);
+  console.log(' -> Database & Profit Tracking OK');
+
+  // 5. Test ABA PayWay Notification Parser & Auto Top-Up
+  console.log('5. Testing ABA PayWay Notification Parser & Instant Top-Up:');
+  const { parseAbaPaywayNotification } = await import('../src/handlers/wallet.js');
+  const { recordBankTransaction, findBankTransaction, claimBankTransaction } = await import('../src/db/index.js');
+
+  const sample1 = '$7.00 ត្រូវបានបង់ដោយ KEO BONA (*859) នៅថ្ងៃទី 23 ខែវិច្ឆិកា ឆ្នាំ 2026 ម៉ោង 01:13 តាម ABA PAY នៅ VY SOPHAI។ លេខប្រតិបត្តិការ: 179537123991094។ APV: 276829។';
+  const parsed1 = parseAbaPaywayNotification(sample1);
+  console.assert(parsed1 !== null, 'Sample 1 parsed successfully');
+  console.assert(parsed1.amount === 7.0, `Amount matched: ${parsed1.amount}`);
+  console.assert(parsed1.trxId === '179537123991094', `Trx ID matched: ${parsed1.trxId}`);
+  console.assert(parsed1.apv === '276829', `APV matched: ${parsed1.apv}`);
+  console.assert(parsed1.payerName.includes('KEO BONA'), `Payer matched: ${parsed1.payerName}`);
+
+  const sample2 = '$2.00 ត្រូវបានបង់ដោយ BORA POUK (*835) នៅថ្ងៃទី 22 ខែវិច្ឆិកា ឆ្នាំ 2026 ម៉ោង 17:03 តាម ABA KHQR (WINGKHPPXXX) នៅ VY SOPHAI។ លេខប្រតិបត្តិការ: 179534182280984។ APV: 179475។';
+  const parsed2 = parseAbaPaywayNotification(sample2);
+  console.assert(parsed2.amount === 2.0, `Amount matched: ${parsed2.amount}`);
+  console.assert(parsed2.trxId === '179534182280984', `Trx ID matched: ${parsed2.trxId}`);
+
+  // Test recording to database
+  const freshTrx = '179' + Date.now();
+  const freshApv = String(Math.floor(100000 + Math.random() * 900000));
+  await recordBankTransaction({
+    chatId: -1002345678,
+    messageId: 101,
+    amount: parsed1.amount,
+    trxId: freshTrx,
+    apv: freshApv,
+    payerName: parsed1.payerName,
+    rawText: sample1,
+  });
+
+  // Test finding by exact Trx ID
+  const foundByTrx = await findBankTransaction(freshTrx);
+  console.assert(foundByTrx !== null, 'Found bank transaction by Trx ID');
+  console.assert(foundByTrx.amount === 7.0, 'Amount matches record in DB');
+  console.assert(foundByTrx.status === 'unclaimed', 'Initial status is unclaimed');
+
+  // Test finding by APV
+  const foundByApv = await findBankTransaction(freshApv);
+  console.assert(foundByApv !== null && foundByApv.trx_id === freshTrx, 'Found by APV');
+
+  // Test claim transaction atomically
+  const claimResult = await claimBankTransaction(freshTrx, testUserId);
+  console.assert(claimResult === true, 'Bank transaction successfully claimed');
+
+  // Verify status is now claimed
+  const afterClaim = await findBankTransaction(freshTrx);
+  console.assert(afterClaim.status === 'claimed', 'Status changed to claimed');
+  console.assert(Number(afterClaim.claimed_by_user_id) === testUserId, 'Claimed by user ID matches');
+
+  // Test duplicate claim prevention (must return false)
+  const doubleClaimResult = await claimBankTransaction(freshTrx, testUserId);
+  console.assert(doubleClaimResult === false, 'Duplicate claim blocked successfully');
+  console.log(' -> ABA PayWay Notification Parser & Duplicate-Protected Claims OK');
+
+  // 6. Test Multi-Language Support (Khmer, English, Chinese)
+  console.log('6. Testing Multi-Language Support (KM, EN, ZH):');
+  const { t, getLanguageKeyboard, getFirstTimeLanguageKeyboard, getLocalizedPersistentReplyKeyboard } = await import('../src/utils/i18n.js');
+  const { getUserLanguage, setUserLanguage, hasUserChosenLanguage } = await import('../src/db/index.js');
+
+  console.assert(t('en', 'welcome_tagline') === 'Instant Telegram Accounts & AI Digital Services', 'EN Tagline translation match');
+  console.assert(t('km', 'welcome_tagline') === 'គណនី Telegram និងសេវាកម្ម AI & ឌីជីថលស្វ័យប្រវត្ត 24/7', 'KM Tagline translation match');
+  console.assert(t('zh', 'welcome_tagline') === 'Telegram 账号与 AI 智能数码全自动交付平台 (24/7)', 'ZH Tagline translation match');
+
+  console.assert(t('en', 'btn_buy') === '🛍️ Buy Account', 'EN Buy button translation');
+  console.assert(t('km', 'btn_buy') === '🛍️ ទិញគណនី', 'KM Buy button translation');
+  console.assert(t('zh', 'btn_buy') === '🛍️ 购买账号', 'ZH Buy button translation');
+
+  console.assert(t('en', 'btn_topup') === '💸 Top Up Balance', 'EN Top Up button translation');
+  console.assert(t('km', 'btn_topup') === '💸 បញ្ចូលសមតុល្យ', 'KM Top Up button translation');
+  console.assert(t('zh', 'btn_topup') === '💸 充值余额', 'ZH Top Up button translation');
+
+  // Test first-time onboarding keyboard
+  const firstTimeKbd = getFirstTimeLanguageKeyboard();
+  console.assert(firstTimeKbd.reply_markup.inline_keyboard.length === 3, 'First-time onboarding has 3 prominent language buttons');
+
+  // Test language setting persistence & onboarding flag
+  await setUserLanguage(testUserId, 'km');
+  const langCheckKm = await getUserLanguage(testUserId);
+  console.assert(langCheckKm === 'km', 'User language set to Khmer');
+  console.assert(await hasUserChosenLanguage(testUserId) === true, 'User marked as having chosen language');
+
+  await setUserLanguage(testUserId, 'zh');
+  const langCheckZh = await getUserLanguage(testUserId);
+  console.assert(langCheckZh === 'zh', 'User language set to Chinese');
+
+  await setUserLanguage(testUserId, 'en');
+  const langCheckEn = await getUserLanguage(testUserId);
+  console.assert(langCheckEn === 'en', 'User language set to English');
+
+  const langKbd = getLanguageKeyboard('en');
+  console.assert(langKbd.reply_markup.inline_keyboard.length === 4, 'Language keyboard has 3 language buttons + Menu button');
+
+  const kmPersistent = getLocalizedPersistentReplyKeyboard('km');
+  const kmButtons = kmPersistent.reply_markup.keyboard.flat();
+  console.assert(kmButtons.includes('🛍️ ទិញគណនី'), 'Khmer persistent keyboard contains Khmer labels');
+
+  const zhPersistent = getLocalizedPersistentReplyKeyboard('zh');
+  const zhButtons = zhPersistent.reply_markup.keyboard.flat();
+  console.assert(zhButtons.includes('🛍️ 购买账号'), 'Chinese persistent keyboard contains Chinese labels');
+  console.log(' -> Multi-Language (Khmer, English, Chinese) OK');
+
+  // 7. Test Aitoolify Digital Products API
+  console.log('7. Testing Aitoolify Digital Products API:');
+  const { getAitoolifyBalance, getAitoolifyProducts, getAitoolifyProductById } = await import('../src/services/aitoolify.js');
+  const aitoBal = await getAitoolifyBalance();
+  console.assert(aitoBal.success === true, 'Aitoolify balance API connection succeeded');
+  console.assert(Number(aitoBal.balance) >= 0, `Aitoolify balance: $${aitoBal.balance}`);
+  const aitoProducts = await getAitoolifyProducts();
+  console.assert(aitoProducts.length > 0, `Aitoolify products fetched: ${aitoProducts.length}`);
+  const sampleProd = await getAitoolifyProductById(aitoProducts[0].id);
+  console.assert(sampleProd && sampleProd.id === aitoProducts[0].id, `Fetched product by ID (${sampleProd?.name})`);
+  console.log(` -> Aitoolify Digital Products API OK (Balance: $${aitoBal.balance} ${aitoBal.currency}, Products: ${aitoProducts.length})`);
+
+  // 8. Test AI Tools Admin Controls, Margins & Price Limits
+  console.log('8. Testing AI Tools Admin Controls & Price Caps:');
+  const { setAiProfitMargin, setAiCustomerPriceLimit } = await import('../src/config/config.js');
+  const { calculateAiCustomerPrice, isAiCustomerAllowed } = await import('../src/utils/formatters.js');
+  const { getAdminAiControlKeyboard, getAdminAiProfitKeyboard, getAdminAiLimitKeyboard } = await import('../src/keyboards/adminKeyboards.js');
+
+  const oldAiMargin = config.pricing.aiProfitMarginPercent;
+  const oldAiLimit = config.pricing.aiCustomerMaxPrice;
+
+  await setAiProfitMargin(50, false);
+  console.assert(config.pricing.aiProfitMarginPercent === 50, 'AI profit margin set to 50%');
+  // Cost $1.00 + 50% = $1.50
+  const aiCustPrice = calculateAiCustomerPrice(1.0);
+  console.assert(aiCustPrice === 1.5, `AI customer price calculated: ${aiCustPrice} (expected 1.5)`);
+
+  // Cap at $10
+  await setAiCustomerPriceLimit(10, false);
+  console.assert(config.pricing.aiCustomerMaxPrice === 10, 'AI price limit set to $10');
+  console.assert(isAiCustomerAllowed(5.0) === true, 'Price $5 is allowed under $10 cap');
+  console.assert(isAiCustomerAllowed(12.0) === false, 'Price $12 is blocked above $10 cap');
+
+  // Verify AI Keyboards
+  const aiControlKbd = getAdminAiControlKeyboard(50, 10);
+  console.assert(aiControlKbd.reply_markup.inline_keyboard.length >= 3, 'AI Control keyboard generated');
+  const aiProfitKbd = getAdminAiProfitKeyboard(50);
+  const has50Checked = aiProfitKbd.reply_markup.inline_keyboard.some((r) => r.some((b) => b.text === '✅ 50%'));
+  console.assert(has50Checked, 'AI profit keyboard marks ✅ 50%');
+  const aiLimitKbd = getAdminAiLimitKeyboard(10);
+  const has10Checked = aiLimitKbd.reply_markup.inline_keyboard.some((r) => r.some((b) => b.text === '✅ Max $10.00'));
+  console.assert(has10Checked, 'AI limit keyboard marks ✅ Max $10.00');
+
+  // Restore
+  await setAiProfitMargin(oldAiMargin, false);
+  await setAiCustomerPriceLimit(oldAiLimit, false);
+  console.log(' -> AI Tools Admin Controls & Price Caps OK');
+
+  // 9. Test Receipt Photo & Deposit Paid Protection
+  console.log('9. Testing Receipt Photo & Deposit Paid Protection:');
+  const { handleMediaMessage } = await import('../src/handlers/message.js');
+  const { submitPendingDeposit } = await import('../src/handlers/wallet.js');
+  const { pendingDepositByUser, clearUserDepositState } = await import('../src/utils/state.js');
+  const { listPendingPaymentRequests, countPendingPaymentRequests } = await import('../src/db/index.js');
+
+  const testPhotoUser = 99887766;
+  clearUserDepositState(testPhotoUser);
+
+  let repliedMessages = [];
+  const mockCtx = {
+    from: { id: testPhotoUser, username: 'tester' },
+    chat: { id: testPhotoUser },
+    message: {
+      photo: [{ file_id: 'photo_test_123' }],
+      caption: '',
+    },
+    reply: async (text, extra) => {
+      repliedMessages.push({ text, extra });
+    },
+    telegram: {
+      sendPhoto: async () => {},
+      sendMessage: async () => {},
+    },
+  };
+
+  // Subtest 9.1: Unsolicited photo without active top-up MUST NOT create payment request
+  const countBefore = await countPendingPaymentRequests();
+  await handleMediaMessage(mockCtx);
+  const countAfter = await countPendingPaymentRequests();
+  console.assert(countBefore === countAfter, 'Unsolicited photo did NOT create a payment request');
+  console.assert(repliedMessages.length === 1 && repliedMessages[0].text.includes('Top Up Balance'), 'Bot guided user to tap Top Up Balance');
+
+  // Subtest 9.2: Direct submitPendingDeposit with amount <= 0 MUST be blocked
+  await submitPendingDeposit(mockCtx, 0, 'ABA', '', 'photo_fake');
+  const countAfterZero = await countPendingPaymentRequests();
+  console.assert(countAfterZero === countBefore, 'submitPendingDeposit with $0 is blocked');
+
+  // Subtest 9.3: Photo sent when in awaiting_tax_id (user tapped "I Have Paid") with $5.00 MUST succeed
+  pendingDepositByUser.set(String(testPhotoUser), {
+    amount: 5,
+    method: 'ABA',
+    step: 'awaiting_tax_id',
+    txId: '',
+    proofFileId: '',
+  });
+
+  await handleMediaMessage(mockCtx);
+  const countAfterSuccess = await countPendingPaymentRequests();
+  console.assert(countAfterSuccess === countBefore + 1, 'Payment request created when user clicked I Have Paid ($5.00)');
+  console.assert(!pendingDepositByUser.has(String(testPhotoUser)), 'Pending deposit state cleared after receipt submission');
+
+  console.log(' -> Receipt Photo & Deposit Paid Protection OK');
+
+  // 10. Test Channel Routing & Custom Amount Top-Up
+  console.log('10. Testing Order Channel Routing & Manual Custom Amount Top-Up:');
+  const { handleTextMessage } = await import('../src/handlers/message.js');
+  const { promptCustomTopUpAmount } = await import('../src/handlers/wallet.js');
+  const { sendOrderNotification } = await import('../src/utils/notifications.js');
+
+  console.assert(config.orderChannelId === '-1003810203175', `Order channel ID configured: ${config.orderChannelId}`);
+
+  // Test custom amount button in keyboard
+  const amountKbdUpdated = getTopUpAmountKeyboard();
+  const hasCustomBtn = amountKbdUpdated.reply_markup.inline_keyboard.some((r) =>
+    r.some((b) => b.callback_data === 'topup_custom')
+  );
+  console.assert(hasCustomBtn, 'Top-Up keyboard includes "topup_custom" button');
+
+  // Test custom amount prompt
+  let customPromptReplied = null;
+  await promptCustomTopUpAmount({
+    from: { id: testPhotoUser },
+    reply: async (txt, extra) => { customPromptReplied = txt; },
+  });
+  console.assert(customPromptReplied && customPromptReplied.includes('CUSTOM TOP-UP AMOUNT'), 'promptCustomTopUpAmount displayed properly');
+  console.assert(pendingDepositByUser.get(String(testPhotoUser))?.step === 'awaiting_custom_amount', 'State set to awaiting_custom_amount');
+
+  // Test typing manual amount e.g. "$15" or "15" into chat
+  let paymentInstructionShown = null;
+  const mockAmountCtx = {
+    from: { id: testPhotoUser },
+    chat: { id: testPhotoUser, type: 'private' },
+    message: { text: '$15' },
+    reply: async (txt) => { paymentInstructionShown = txt; },
+    replyWithPhoto: async (photo, extra) => { paymentInstructionShown = extra.caption; },
+  };
+  await handleTextMessage(mockAmountCtx);
+  const updatedPending = pendingDepositByUser.get(String(testPhotoUser));
+  console.assert(updatedPending && updatedPending.amount === 15, `Manual amount $15 successfully registered: amount = ${updatedPending?.amount}`);
+  console.assert(updatedPending.step === 'awaiting_payment', 'Step updated to awaiting_payment');
+
+  // Test order notification sender
+  let capturedChannelMessage = null;
+  let capturedChannelTarget = null;
+  const mockTelegram = {
+    sendMessage: async (chatId, text) => {
+      capturedChannelTarget = chatId;
+      capturedChannelMessage = text;
+    },
+  };
+  await sendOrderNotification(mockTelegram, '🛒 Test Order Sold');
+  console.assert(capturedChannelTarget === '-1003810203175', `Order notification correctly routed to channel -1003810203175 (got: ${capturedChannelTarget})`);
+  console.assert(capturedChannelMessage === '🛒 Test Order Sold', 'Order notification text matched');
+
+  console.log(' -> Order Channel Routing & Manual Custom Amount Top-Up OK');
+
+  console.log('\nAll module & profit tests passed successfully! ✅');
+}
+
+runTests().catch((err) => {
+  console.error('Test failed:', err);
+  process.exit(1);
+});

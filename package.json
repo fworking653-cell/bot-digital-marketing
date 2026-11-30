@@ -1,0 +1,28 @@
+{
+  "name": "tg-digital-market-bot",
+  "version": "1.0.0",
+  "description": "24/7 Automated Telegram Store Bot for Ready-to-Use Accounts, AI Tools & Digital Services",
+  "type": "module",
+  "main": "src/bot.js",
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "start": "node src/bot.js",
+    "dev": "node --watch src/bot.js",
+    "check": "node --check src/bot.js",
+    "test": "node src/test-modules.js"
+  },
+  "keywords": [
+    "telegram",
+    "bot",
+    "store",
+    "reseller"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "dotenv": "^16.4.5",
+    "sqlite3": "^5.1.7",
+    "telegraf": "^4.15.0"
+  }
+}

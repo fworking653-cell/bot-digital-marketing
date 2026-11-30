@@ -1,0 +1,32 @@
+services:
+  - type: web
+    name: tg-digital-market-bot
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    envVars:
+      - key: PORT
+        value: 3000
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: ADMIN_CHAT_ID
+        sync: false
+      - key: ORDER_CHANNEL_ID
+        sync: false
+      - key: TG_LION_BASE_URL
+        value: https://TG-Lion.net
+      - key: TG_LION_API_KEY
+        sync: false
+      - key: TG_LION_YOUR_ID
+        sync: false
+      - key: AITOOLIFY_BASE_URL
+        value: https://versenauto.autos/api/v1
+      - key: AITOOLIFY_API_KEY
+        sync: false
+      - key: BRAND_NAME
+        value: TG Digital Market
+      - key: PROFIT_MARGIN_PERCENT
+        value: 150
+      - key: AI_PROFIT_MARGIN_PERCENT
+        value: 75
