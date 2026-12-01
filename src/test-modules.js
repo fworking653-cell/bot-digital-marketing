@@ -423,6 +423,36 @@ async function runTests() {
   await setSmmCustomerPriceLimit(oldSmmLimit, false);
   console.log(' -> Social Media Services (SMM), Full-Width Layout & Admin Controls OK');
 
+  // 12. Test VersenAuto ApiPurchase Unwrapping & Delivered Content Extraction
+  console.log('12. Testing VersenAuto Order Unwrapping & Delivery Extraction:');
+  const { parseOrderPayload, extractDeliveredFromOrder } = await import('../src/services/aitoolify.js');
+  const wrappedApiPurchase = {
+    order: {
+      id: 3700,
+      code: 'ORD-1QM8FBC1',
+      product_id: 7409,
+      qty: 1,
+      total: '1.080000',
+      status: 'COMPLETED',
+      resale: {
+        lines: ['https://one.google.com/offer/SEQMA7EJ7YHKPDU6FXAZ'],
+        status: 'DONE',
+      },
+    },
+    balance: '1.815',
+    created: true,
+  };
+  const { order: parsedOrder, balanceRemaining } = parseOrderPayload(wrappedApiPurchase);
+  console.assert(parsedOrder.code === 'ORD-1QM8FBC1', `Unwrapped order code correctly: ${parsedOrder.code}`);
+  console.assert(parsedOrder.status === 'COMPLETED', `Unwrapped status correctly: ${parsedOrder.status}`);
+  console.assert(balanceRemaining === 1.815, `Extracted remaining balance: ${balanceRemaining}`);
+  const extractedLines = await extractDeliveredFromOrder(parsedOrder, false);
+  console.assert(
+    extractedLines.length === 1 && extractedLines[0].includes('https://one.google.com/offer/'),
+    `Extracted delivered link cleanly: ${extractedLines[0]}`
+  );
+  console.log(' -> VersenAuto Order Unwrapping & Delivery Extraction OK');
+
   console.log('\nAll module & profit tests passed successfully! ✅');
 }
 

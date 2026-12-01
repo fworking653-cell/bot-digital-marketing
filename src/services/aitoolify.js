@@ -690,6 +690,60 @@ export async function searchAitoolifyProducts(query) {
 }
 
 /**
+ * Helper to extract deliverable credentials/links/files from a VersenAuto ApiOrder object
+ */
+export async function extractDeliveredFromOrder(order, allowDownloadLookup = true) {
+  const delivered = [];
+  if (!order) return delivered;
+
+  // 1. Resale lines (accounts / passwords / 2FA / offer links)
+  if (order.resale && Array.isArray(order.resale.lines) && order.resale.lines.length > 0) {
+    delivered.push(...order.resale.lines);
+  }
+
+  // 2. License key
+  if (order.license && order.license.key) {
+    delivered.push(`License Key: ${order.license.key}`);
+  }
+
+  // 3. Chat / Group handover
+  if (order.chat && Array.isArray(order.chat.chats) && order.chat.chats.length > 0) {
+    for (const c of order.chat.chats) {
+      delivered.push(c.username ? `@${c.username}` : (c.title || JSON.stringify(c)));
+    }
+  }
+
+  // 4. Download URLs if still empty and order code exists
+  if (delivered.length === 0 && allowDownloadLookup && order.code) {
+    try {
+      const dlRes = await callApi(`/orders/${encodeURIComponent(order.code)}/download`);
+      if (dlRes.ok && dlRes.data.ok && Array.isArray(dlRes.data.data?.urls)) {
+        delivered.push(...dlRes.data.data.urls);
+      }
+    } catch {}
+  }
+
+  return delivered;
+}
+
+/**
+ * Unwraps VersenAuto's ApiPurchase ({ order, balance, created }) or direct ApiOrder payload
+ */
+export function parseOrderPayload(rawData) {
+  if (!rawData) return { order: null, balanceRemaining: 0 };
+  if (rawData.order && typeof rawData.order === 'object') {
+    return {
+      order: rawData.order,
+      balanceRemaining: Number(rawData.balance || 0),
+    };
+  }
+  return {
+    order: rawData,
+    balanceRemaining: 0,
+  };
+}
+
+/**
  * Place a real purchase order on VersenAuto API
  * - Supports Digital/AI resale accounts, keys, and SMM services (with smm.link)
  * - Deducts from VersenAuto wallet
@@ -721,76 +775,59 @@ export async function placeAitoolifyOrder({ productId, quantity = 1, smm = null,
     });
 
     if (res.ok && res.data.ok && res.data.data) {
-      let order = res.data.data;
-      const isSmmOrder = Boolean(smm || order.smm);
+      let { order, balanceRemaining } = parseOrderPayload(res.data.data);
+      const isSmmOrder = Boolean(smm || order?.smm);
 
-      // For instant AI/digital files, poll briefly if PROCESSING; for SMM orders they run asynchronously
-      if (!isSmmOrder && order.status === 'PROCESSING') {
-        for (let i = 0; i < 4; i++) {
+      // For instant AI/digital items, poll briefly if still PROCESSING/PENDING until lines/status finalize
+      if (!isSmmOrder && order?.code && (order.status === 'PROCESSING' || order.status === 'PENDING')) {
+        for (let i = 0; i < 5; i++) {
           await new Promise((r) => setTimeout(r, 1500));
-          const check = await callApi(`/orders/${order.code}`);
+          const check = await callApi(`/orders/${encodeURIComponent(order.code)}`);
           if (check.ok && check.data.ok && check.data.data) {
-            order = check.data.data;
-            if (order.status !== 'PROCESSING') break;
+            order = check.data.data.order || check.data.data;
+            if (order.status !== 'PROCESSING' && order.status !== 'PENDING') break;
           }
         }
       }
 
-      if (order.status === 'FAILED' || order.status === 'REFUNDED') {
+      if (order?.status === 'FAILED' || order?.status === 'REFUNDED') {
         return {
           success: false,
           errorCode: 'ORDER_FAILED',
-          error: 'Supplier could not process this order (check target link/public access).',
+          error: isSmmOrder
+            ? 'Supplier could not process this order (check target link/public access).'
+            : 'Supplier could not fulfill this order and refunded it.',
         };
       }
 
-      // Collect delivered items
       const delivered = [];
-
       if (isSmmOrder) {
-        delivered.push(`Order Code: ${order.code}`);
+        delivered.push(`Order Code: ${order?.code || 'N/A'}`);
         if (smm?.link) delivered.push(`Target: ${smm.link}`);
-        delivered.push(`Quantity: ${order.qty || numQty}`);
-        delivered.push(`Status: ${order.status}`);
+        delivered.push(`Quantity: ${order?.qty || numQty}`);
+        delivered.push(`Status: ${order?.status || 'PROCESSING'}`);
       } else {
-        // 1. Resale lines (accounts/passwords/2FA)
-        if (order.resale && Array.isArray(order.resale.lines) && order.resale.lines.length > 0) {
-          delivered.push(...order.resale.lines);
-        }
+        const extracted = await extractDeliveredFromOrder(order, true);
+        delivered.push(...extracted);
 
-        // 2. License key
-        if (order.license && order.license.key) {
-          delivered.push(`License Key: ${order.license.key}`);
-        }
-
-        // 3. Download URLs if available
+        // Fallback if order is still waiting on supplier fulfillment
         if (delivered.length === 0) {
-          try {
-            const dlRes = await callApi(`/orders/${order.code}/download`);
-            if (dlRes.ok && dlRes.data.ok && Array.isArray(dlRes.data.data?.urls)) {
-              delivered.push(...dlRes.data.data.urls);
-            }
-          } catch {}
-        }
-
-        // 4. Fallback if empty
-        if (delivered.length === 0) {
-          delivered.push(`Order Code: ${order.code} (Status: ${order.status})`);
+          delivered.push(`Order Code: ${order?.code || 'N/A'} (Status: ${order?.status || 'PROCESSING'})`);
         }
       }
 
       return {
         success: true,
         isSmm: isSmmOrder,
-        orderRef: order.code,
-        orderId: order.id,
-        product: order.product_id,
-        productId: order.product_id,
-        quantity: order.qty || numQty,
-        amountCharged: Number(order.total || 0),
-        balanceRemaining: 0,
-        status: order.status,
-        createdAt: order.created_at,
+        orderRef: order?.code || '',
+        orderId: order?.id || 0,
+        product: order?.product_id || numId,
+        productId: order?.product_id || numId,
+        quantity: order?.qty || numQty,
+        amountCharged: Number(order?.total || 0),
+        balanceRemaining,
+        status: order?.status || 'COMPLETED',
+        createdAt: order?.created_at || new Date().toISOString(),
         delivered,
       };
     }
