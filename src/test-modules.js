@@ -453,9 +453,9 @@ async function runTests() {
   );
   console.log(' -> VersenAuto Order Unwrapping & Delivery Extraction OK');
 
-  // 13. Test SMS Waiting Screen Keyboard (Only Refresh button while waiting, NO Buy Account / Main Menu)
-  console.log('13. Testing SMS Waiting Screen Button Safety:');
-  const { fetchSmsCode } = await import('../src/handlers/sms.js');
+  // 13. Test SMS Waiting Screen Keyboard & Post-OTP Buy Again Button
+  console.log('13. Testing SMS Waiting Screen & Post-OTP Buy Again Button:');
+  const { fetchSmsCode, buildBuyAgainButton } = await import('../src/handlers/sms.js');
   const { activeNumbers } = await import('../src/utils/state.js');
   activeNumbers.set(String(testPhotoUser), '+10000000000');
   let smsReplyExtra = null;
@@ -468,8 +468,12 @@ async function runTests() {
   const allSmsCallbacks = smsRows.flat().map((b) => b.callback_data);
   console.assert(allSmsCallbacks.includes('get_code'), 'Waiting screen has Refresh (get_code) button');
   console.assert(!allSmsCallbacks.includes('countries') && !allSmsCallbacks.includes('menu'), 'Waiting screen does NOT include Buy Account or Main Menu buttons');
+  const buyAgainBtnEn = buildBuyAgainButton({ country_code: 'us', country_name: 'US' }, 'en');
+  console.assert(buyAgainBtnEn.callback_data === 'country:us' && buyAgainBtnEn.text.includes('Buy Again (🇺🇸 US)'), `Buy Again EN button links straight to country:us (${buyAgainBtnEn.text})`);
+  const buyAgainBtnKm = buildBuyAgainButton({ country_code: 'kh', country_name: 'KH' }, 'km');
+  console.assert(buyAgainBtnKm.callback_data === 'country:kh' && buyAgainBtnKm.text.includes('ទិញម្តងទៀត (🇰🇭 KH)'), `Buy Again KM button links straight to country:kh (${buyAgainBtnKm.text})`);
   activeNumbers.delete(String(testPhotoUser));
-  console.log(' -> SMS Waiting Screen Button Safety OK');
+  console.log(' -> SMS Waiting Screen & Post-OTP Buy Again Button OK');
 
   console.log('\nAll module & profit tests passed successfully! ✅');
 }

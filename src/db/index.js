@@ -431,7 +431,9 @@ export async function getSubscription(userId) {
 
 export async function getRecentOrderForUser(userId) {
   return get(
-    'SELECT * FROM orders WHERE user_id = ? ORDER BY created_at DESC LIMIT 1',
+    `SELECT * FROM orders 
+     WHERE user_id = ? AND (delivery_type = 'telegram_account' OR delivery_type IS NULL OR delivery_type = '')
+     ORDER BY id DESC LIMIT 1`,
     [userId],
   );
 }
