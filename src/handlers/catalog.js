@@ -21,11 +21,20 @@ import {
   getAitoolifyProducts,
   getAitoolifyProductById,
   placeAitoolifyOrder,
+  getAitoolifyOrder,
   getAitoolifyFolder,
   getFolderEmojiAndName,
   DIGITAL_CATEGORIES,
 } from '../services/aitoolify.js';
-import { activeNumbers, pendingPurchases, customerCart, clearUserCartState, pendingServiceSearchByUser } from '../utils/state.js';
+import {
+  activeNumbers,
+  pendingPurchases,
+  customerCart,
+  clearUserCartState,
+  pendingServiceSearchByUser,
+  pendingSmmOrderByUser,
+  clearUserSmmState,
+} from '../utils/state.js';
 import { sendOrderNotification } from '../utils/notifications.js';
 
 // Concurrency mutex lock to prevent double-click / rapid spam purchases
@@ -39,8 +48,12 @@ import {
   formatStock,
   calculateCustomerPrice,
   calculateAiCustomerPrice,
+  calculateSmmPricePer1000,
+  calculateSmmOrderTotal,
+  formatSmmRate,
   isCustomerAllowed,
   isAiCustomerAllowed,
+  isSmmCustomerAllowed,
   normalizePrice,
   mono,
 } from '../utils/formatters.js';
@@ -136,18 +149,28 @@ export async function showCountries(ctx, page = 1, forceRefresh = false) {
   const totalPages = Math.max(1, Math.ceil(allowed.length / PAGE_SIZE));
   const safePage = Math.min(Math.max(Number(page) || 1, 1), totalPages);
 
+  const availTitle = lang === 'km'
+    ? `🌍 <b>គណនី Telegram ដែលមានស្រាប់ (${allowed.length})</b>`
+    : (lang === 'zh'
+      ? `🌍 <b>可用 Telegram 账号列表 (${allowed.length})</b>`
+      : `🌍 <b>AVAILABLE TELEGRAM ACCOUNTS (${allowed.length})</b>`);
+  const pageLabel = lang === 'km' ? 'ទំព័រ' : (lang === 'zh' ? '页码' : 'Page');
+  const stockLabel = lang === 'km' ? 'ស្ថានភាពស្តុក' : (lang === 'zh' ? '库存状态' : 'Stock Status');
+  const instantLabel = lang === 'km' ? '🟢 ផ្ញើលេខស្វ័យប្រវត្តិភ្លាមៗ' : (lang === 'zh' ? '🟢 全自动即时发货' : '🟢 Instant Automated Delivery');
+  const tapHint = lang === 'km' ? '👇 <i>ចុចលើប្រទេសខាងក្រោមដើម្បីទិញ៖</i>' : (lang === 'zh' ? '👇 <i>点击下方国家按钮查看详情并购买：</i>' : '👇 <i>Tap any country below to select and view details:</i>');
+
   const text = [
     `⚡ <b>${config.brand.name.toUpperCase()}</b> ⚡`,
-    `<i>${config.brand.tagline}</i>`,
+    `<i>${t(lang, 'welcome_tagline')}</i>`,
     `━━━━━━━━━━━━━━━━━━━━`,
-    `🌍 <b>AVAILABLE TELEGRAM ACCOUNTS (${allowed.length})</b>`,
-    `📄 <b>Page:</b> <code>${safePage} / ${totalPages}</code>`,
-    `⚡ <b>Stock Status:</b> 🟢 <b>Instant Automated Delivery</b>`,
+    availTitle,
+    `📄 <b>${pageLabel}:</b> <code>${safePage} / ${totalPages}</code>`,
+    `⚡ <b>${stockLabel}:</b> <b>${instantLabel}</b>`,
     `━━━━━━━━━━━━━━━━━━━━`,
-    `👇 <i>Tap any country below to select and view details:</i>`,
+    tapHint,
   ].join('\n');
 
-  const keyboard = getCountriesPaginationKeyboard(allowed, safePage, PAGE_SIZE);
+  const keyboard = getCountriesPaginationKeyboard(allowed, safePage, PAGE_SIZE, lang);
 
   if (ctx.callbackQuery) {
     try {
@@ -175,6 +198,7 @@ export async function buyCountry(ctx, countryCode) {
     await ctx.answerCbQuery().catch(() => {});
   }
   const userId = String(ctx.from.id);
+  const lang = ctx.from?.id ? await getUserLanguage(ctx.from.id) : 'en';
   const countryInfo = await getCountryInfo(countryCode);
   const countryPrice = countryInfo?.price || countryInfo?.countries?.[countryCode]?.price;
 
@@ -216,28 +240,62 @@ export async function buyCountry(ctx, countryCode) {
     createdAt: Date.now(),
   });
 
-  const previewText = [
-    `🛒 <b>TELEGRAM ACCOUNT ORDER</b>`,
-    `━━━━━━━━━━━━━━━━━━━━`,
-    `🌍 <b>Country:</b> ${countryDisplay}`,
-    `📱 <b>Product:</b> Ready-to-Use Telegram Account`,
-    `📦 <b>Stock Status:</b> ${stockText}`,
-    `💰 <b>Price:</b> <code>${formatCurrency(customerCharge)}</code>`,
-    `💳 <b>Your Wallet Balance:</b> <code>${formatCurrency(currentBal)}</code>`,
-    `💵 <b>Balance After Purchase:</b> <code>${formatCurrency(Math.max(0, currentBal - customerCharge))}</code>`,
-    `━━━━━━━━━━━━━━━━━━━━`,
-    `⏱️ <b>Login Code Window:</b> 1 minute (60 seconds)`,
-    '',
-    currentBal < customerCharge
-      ? `⚠️ <i>Your balance is too low. Please top up your wallet before confirming.</i>`
-      : `✅ <i>Click confirm below to receive your Telegram Account phone number instantly.</i>`,
-  ].join('\n');
+  const previewText = lang === 'km'
+    ? [
+        `🛒 <b>ការបញ្ជាទិញគណនី TELEGRAM</b>`,
+        `━━━━━━━━━━━━━━━━━━━━`,
+        `🌍 <b>ប្រទេស៖</b> ${countryDisplay}`,
+        `📱 <b>ផលិតផល៖</b> គណនី Telegram រួចជាស្រេច`,
+        `📦 <b>ស្ថានភាពស្តុក៖</b> ${stockText}`,
+        `💰 <b>តម្លៃ៖</b> <code>${formatCurrency(customerCharge)}</code>`,
+        `💳 <b>សមតុល្យកាបូប៖</b> <code>${formatCurrency(currentBal)}</code>`,
+        `💵 <b>សមតុល្យនៅសល់៖</b> <code>${formatCurrency(Math.max(0, currentBal - customerCharge))}</code>`,
+        `━━━━━━━━━━━━━━━━━━━━`,
+        `⏱️ <b>សុពលភាពកូដ OTP៖</b> ១ នាទី (៦០ វិនាទី)`,
+        '',
+        currentBal < customerCharge
+          ? `⚠️ <i>សមតុល្យមិនគ្រប់គ្រាន់ទេ។ សូមបញ្ចូលលុយជាមុនសិន។</i>`
+          : `✅ <i>ចុចបញ្ជាក់ខាងក្រោមដើម្បីទទួលលេខទូរស័ព្ទភ្លាមៗ។</i>`,
+      ].join('\n')
+    : (lang === 'zh'
+      ? [
+          `🛒 <b>TELEGRAM 账号下单确认</b>`,
+          `━━━━━━━━━━━━━━━━━━━━`,
+          `🌍 <b>国家：</b> ${countryDisplay}`,
+          `📱 <b>商品：</b> Telegram 现号 (支持秒接验证码)`,
+          `📦 <b>库存状态：</b> ${stockText}`,
+          `💰 <b>价格：</b> <code>${formatCurrency(customerCharge)}</code>`,
+          `💳 <b>钱包余额：</b> <code>${formatCurrency(currentBal)}</code>`,
+          `💵 <b>购买后余额：</b> <code>${formatCurrency(Math.max(0, currentBal - customerCharge))}</code>`,
+          `━━━━━━━━━━━━━━━━━━━━`,
+          `⏱️ <b>验证码时效：</b> 1 分钟 (60秒)`,
+          '',
+          currentBal < customerCharge
+            ? `⚠️ <i>钱包余额不足，请先充值后再购买。</i>`
+            : `✅ <i>点击下方按钮确认下单，立即获取账号手机号。</i>`,
+        ].join('\n')
+      : [
+          `🛒 <b>TELEGRAM ACCOUNT ORDER</b>`,
+          `━━━━━━━━━━━━━━━━━━━━`,
+          `🌍 <b>Country:</b> ${countryDisplay}`,
+          `📱 <b>Product:</b> Ready-to-Use Telegram Account`,
+          `📦 <b>Stock Status:</b> ${stockText}`,
+          `💰 <b>Price:</b> <code>${formatCurrency(customerCharge)}</code>`,
+          `💳 <b>Your Wallet Balance:</b> <code>${formatCurrency(currentBal)}</code>`,
+          `💵 <b>Balance After Purchase:</b> <code>${formatCurrency(Math.max(0, currentBal - customerCharge))}</code>`,
+          `━━━━━━━━━━━━━━━━━━━━`,
+          `⏱️ <b>Login Code Window:</b> 1 minute (60 seconds)`,
+          '',
+          currentBal < customerCharge
+            ? `⚠️ <i>Your balance is too low. Please top up your wallet before confirming.</i>`
+            : `✅ <i>Click confirm below to receive your Telegram Account phone number instantly.</i>`,
+        ].join('\n'));
 
   if (ctx.callbackQuery) {
     try {
       await ctx.editMessageText(previewText, {
         parse_mode: 'HTML',
-        ...getPurchaseConfirmKeyboard(countryCode),
+        ...getPurchaseConfirmKeyboard(countryCode, lang),
       });
       return;
     } catch {}
@@ -245,7 +303,7 @@ export async function buyCountry(ctx, countryCode) {
 
   await ctx.reply(previewText, {
     parse_mode: 'HTML',
-    ...getPurchaseConfirmKeyboard(countryCode),
+    ...getPurchaseConfirmKeyboard(countryCode, lang),
   });
 }
 
@@ -375,24 +433,61 @@ export async function confirmPurchase(ctx, countryCode) {
 
   await sendOrderNotification(ctx.telegram, adminNotice);
 
-  const successMessage = [
-    `🎉 <b>TELEGRAM ACCOUNT READY!</b>`,
-    `━━━━━━━━━━━━━━━━━━━━`,
-    `📱 <b>Account Phone Number:</b>`,
-    `👉 <code>${phoneNumber}</code> <i>(tap to copy)</i>`,
-    '',
-    `🌍 <b>Country:</b> ${flag} <b>${shortCode}</b>`,
-    `💰 <b>Price:</b> <code>${formatCurrency(chargeAmount)}</code>`,
-    `💳 <b>Remaining Balance:</b> <code>${formatCurrency(updatedWallet.balance)}</code>`,
-    `━━━━━━━━━━━━━━━━━━━━`,
-    `⚠️ <b>IMPORTANT — CODE EXPIRES IN 1 MINUTE (60s):</b>`,
-    `1. Open your <b>Telegram app</b> (Mobile or Desktop) immediately.`,
-    `2. Enter the phone number: <code>${phoneNumber}</code>.`,
-    `3. Telegram will send the login OTP code.`,
-    `4. Tap <b>"🔑 Get Login Code"</b> below within <b>1 minute</b> to retrieve your code!`,
-  ].join('\n');
-
   const lang = await getUserLanguage(userId);
+  const balWord = lang === 'km' ? 'សមតុល្យនៅសល់' : (lang === 'zh' ? '剩余余额' : 'Remaining Balance');
+  const priceWord = lang === 'km' ? 'តម្លៃ' : (lang === 'zh' ? '价格' : 'Price');
+  const countryWord = lang === 'km' ? 'ប្រទេស' : (lang === 'zh' ? '国家' : 'Country');
+
+  const successMessage = lang === 'km'
+    ? [
+        `🎉 <b>គណនី TELEGRAM រួចរាល់!</b>`,
+        `━━━━━━━━━━━━━━━━━━━━`,
+        `📱 <b>លេខទូរស័ព្ទគណនី៖</b>`,
+        `👉 <code>${phoneNumber}</code> <i>(ចុចដើម្បីចម្លង)</i>`,
+        '',
+        `🌍 <b>${countryWord}:</b> ${flag} <b>${shortCode}</b>`,
+        `💰 <b>${priceWord}:</b> <code>${formatCurrency(chargeAmount)}</code>`,
+        `💳 <b>${balWord}:</b> <code>${formatCurrency(updatedWallet.balance)}</code>`,
+        `━━━━━━━━━━━━━━━━━━━━`,
+        `⚠️ <b>សំខាន់ — កូដ OTP ផុតកំណត់ក្នុង ១ នាទី (៦០ វិនាទី)៖</b>`,
+        `1. បើកកម្មវិធី <b>Telegram App</b> ភ្លាមៗ។`,
+        `2. បញ្ចូលលេខទូរស័ព្ទ៖ <code>${phoneNumber}</code>។`,
+        `3. Telegram នឹងផ្ញើកូដ OTP។`,
+        `4. ចុចប៊ូតុង <b>"🔑 យកកូដ Login"</b> ខាងក្រោមក្នុងរង្វង់ <b>១ នាទី</b>!`,
+      ].join('\n')
+    : (lang === 'zh'
+      ? [
+          `🎉 <b>TELEGRAM 账号已准备就绪！</b>`,
+          `━━━━━━━━━━━━━━━━━━━━`,
+          `📱 <b>账号手机号：</b>`,
+          `👉 <code>${phoneNumber}</code> <i>(点击复制)</i>`,
+          '',
+          `🌍 <b>${countryWord}:</b> ${flag} <b>${shortCode}</b>`,
+          `💰 <b>${priceWord}:</b> <code>${formatCurrency(chargeAmount)}</code>`,
+          `💳 <b>${balWord}:</b> <code>${formatCurrency(updatedWallet.balance)}</code>`,
+          `━━━━━━━━━━━━━━━━━━━━`,
+          `⚠️ <b>重要提示 — 验证码 1 分钟 (60秒) 内有效：</b>`,
+          `1. 立即打开您的 <b>Telegram 客户端</b>。`,
+          `2. 输入手机号：<code>${phoneNumber}</code>。`,
+          `3. Telegram 将发送登录验证码。`,
+          `4. 请在 <b>1 分钟内</b> 点击下方 <b>"🔑 获取登录验证码"</b> 提取验证码！`,
+        ].join('\n')
+      : [
+          `🎉 <b>TELEGRAM ACCOUNT READY!</b>`,
+          `━━━━━━━━━━━━━━━━━━━━`,
+          `📱 <b>Account Phone Number:</b>`,
+          `👉 <code>${phoneNumber}</code> <i>(tap to copy)</i>`,
+          '',
+          `🌍 <b>${countryWord}:</b> ${flag} <b>${shortCode}</b>`,
+          `💰 <b>${priceWord}:</b> <code>${formatCurrency(chargeAmount)}</code>`,
+          `💳 <b>${balWord}:</b> <code>${formatCurrency(updatedWallet.balance)}</code>`,
+          `━━━━━━━━━━━━━━━━━━━━`,
+          `⚠️ <b>IMPORTANT — CODE EXPIRES IN 1 MINUTE (60s):</b>`,
+          `1. Open your <b>Telegram app</b> (Mobile or Desktop) immediately.`,
+          `2. Enter the phone number: <code>${phoneNumber}</code>.`,
+          `3. Telegram will send the login OTP code.`,
+          `4. Tap <b>"🔑 Get Login Code"</b> below within <b>1 minute</b> to retrieve your code!`,
+        ].join('\n'));
 
   if (ctx.callbackQuery) {
     try {
@@ -437,20 +532,18 @@ export async function showStoreCategories(ctx) {
   const lang = userId ? await getUserLanguage(userId) : 'en';
 
   const text = [
-    `🛍️ <b>DIGITAL MARKETPLACE</b>`,
+    `<b>${t(lang, 'store_title')}</b>`,
     `━━━━━━━━━━━━━━━━━━━━`,
-    `Welcome! Please select what you would like to purchase:`,
-    ``,
-    `📱 <b>Telegram Accounts:</b> Instant OTP login, ready to use (US, KH, VN, etc.)`,
-    `🤖 <b>AI Tools & Software:</b> Gemini Plus, Claude API, Cursor, ChatGPT, Canva, CapCut, VPN & more!`,
+    `${t(lang, 'store_desc_tg')}`,
+    `${t(lang, 'store_desc_ai')}`,
     `━━━━━━━━━━━━━━━━━━━━`,
-    `👇 <i>Choose a department below:</i>`,
+    `${t(lang, 'store_choose_dept')}`,
   ].join('\n');
 
   const keyboard = Markup.inlineKeyboard([
     [
-      Markup.button.callback('📱 Telegram Accounts', 'countries'),
-      Markup.button.callback('🤖 AI Tools & Software', 'digital_categories'),
+      Markup.button.callback(t(lang, 'btn_buy_tg'), 'countries'),
+      Markup.button.callback(t(lang, 'btn_buy_ai'), 'digital_categories'),
     ],
     [
       Markup.button.callback(t(lang, 'btn_account'), 'wallet'),
@@ -472,7 +565,7 @@ export async function showStoreCategories(ctx) {
 }
 
 /**
- * Show Aitoolify Category Filter Menu matching owner's layout
+ * Show Digital Services & AI Accounts Main Department Menu (Localized EN / KM / ZH)
  */
 export async function showDigitalCategories(ctx) {
   if (ctx.callbackQuery) {
@@ -483,57 +576,47 @@ export async function showDigitalCategories(ctx) {
   const wallet = userId ? await getWallet(userId) : null;
   const currentBal = Number(wallet?.balance || 0);
 
-  // Fetch root folders from VersenAuto
-  const rootCatalog = await getAitoolifyFolder(0);
-  const rootFolders = rootCatalog?.folders || [];
-
   const text = lang === 'km'
     ? [
-        `🛒 <b>សេវាកម្មឌីជីថល & គណនី AI</b>\n`,
+        `<b>${t(lang, 'digital_title')}</b>\n`,
         `👛 <b>សមតុល្យកាបូបរបស់អ្នក៖</b> <code>${formatCurrency(currentBal)}</code>\n`,
         `<blockquote>ℹ️ សូមជ្រើសរើសផ្នែកសេវាកម្មខាងក្រោម ដើម្បីទិញភ្លាមៗ ២៤/៧៖`,
         `• 🧠 <b>គណនី AI:</b> ChatGPT Plus, Claude, Gemini, Cursor, Canva, CapCut, VPN`,
-        `• 🗳️ <b>Social Media:</b> Views, Likes, Followers & Members សម្រាប់ TG, TikTok, FB, IG...</blockquote>\n`,
-        `<b>សូមជ្រើសរើសផ្នែកខាងក្រោម 👇</b>`,
+        `• 🗳️ <b>Social Media:</b> Followers, Views, Likes & Members សម្រាប់ TG, TikTok, FB, IG...</blockquote>\n`,
+        `<b>${t(lang, 'choose_category_below')}</b>`,
       ].join('\n')
-    : [
-        `🛒 <b>DIGITAL SERVICES & AI ACCOUNTS</b>\n`,
-        `👛 <b>Your Wallet Balance:</b> <code>${formatCurrency(currentBal)}</code>\n`,
-        `<blockquote>ℹ️ Choose your department below for instant 24/7 automated delivery:`,
-        `• 🧠 <b>AI Accounts:</b> ChatGPT Plus, Claude, Gemini, Cursor, Canva, CapCut, VPNs`,
-        `• 🗳️ <b>Social Media:</b> Followers, Views, Likes & Members for Telegram, TikTok, IG...</blockquote>\n`,
-        `<b>Choose a category below 👇</b>`,
-      ].join('\n');
+    : (lang === 'zh'
+      ? [
+          `<b>${t(lang, 'digital_title')}</b>\n`,
+          `👛 <b>您的钱包余额：</b> <code>${formatCurrency(currentBal)}</code>\n`,
+          `<blockquote>ℹ️ 请选择下方的商城分区，支持 24/7 全自动秒发货：`,
+          `• 🧠 <b>AI 账号:</b> ChatGPT Plus, Claude, Gemini, Cursor, Canva, CapCut, VPN`,
+          `• 🗳️ <b>社交媒体推广:</b> Telegram, TikTok, IG, YouTube 等粉丝、浏览与点赞服务</blockquote>\n`,
+          `<b>${t(lang, 'choose_category_below')}</b>`,
+        ].join('\n')
+      : [
+          `<b>${t(lang, 'digital_title')}</b>\n`,
+          `👛 <b>Your Wallet Balance:</b> <code>${formatCurrency(currentBal)}</code>\n`,
+          `<blockquote>ℹ️ Choose your department below for instant 24/7 automated delivery:`,
+          `• 🧠 <b>AI Accounts:</b> ChatGPT Plus, Claude, Gemini, Cursor, Canva, CapCut, VPNs`,
+          `• 🗳️ <b>Social Media:</b> Followers, Views, Likes & Members for Telegram, TikTok, IG...</blockquote>\n`,
+          `<b>${t(lang, 'choose_category_below')}</b>`,
+        ].join('\n'));
 
-  // ONLY 2 Main Departments as requested: AI Accounts & Social Media Services
+  // ONLY 2 Main Departments: AI Accounts & Social Media Services
   const rows = [
     [
-      Markup.button.callback(
-        lang === 'km' ? '🧠 គណនី AI (AI Accounts) • 21' : '🧠 AI Accounts • 21 Categories',
-        'digital_folder:574:1'
-      ),
+      Markup.button.callback(t(lang, 'digital_ai_btn', { count: 21 }), 'digital_folder:574:1'),
     ],
     [
-      Markup.button.callback(
-        lang === 'km' ? '🗳️ សេវា Social Media (SMM) • 14' : '🗳️ Social Media Services • 14 Platforms',
-        'digital_folder:46:1'
-      ),
+      Markup.button.callback(t(lang, 'digital_smm_btn', { count: 14 }), 'digital_folder:46:1'),
     ],
     [
-      Markup.button.callback(
-        lang === 'km' ? '🔍 ស្វែងរកតាមលេខកូដសេវា (ID)' : '🔍 Find by Service Number / ID',
-        'find_service_number'
-      ),
+      Markup.button.callback(t(lang, 'btn_find_service'), 'find_service_number'),
     ],
     [
-      Markup.button.callback(
-        lang === 'km' ? '📱 គណនី Telegram' : '📱 Telegram Accounts',
-        'countries'
-      ),
-      Markup.button.callback(
-        lang === 'km' ? '🏠 ម៉ឺនុយដើម' : '🏠 Main Menu',
-        'menu'
-      ),
+      Markup.button.callback(t(lang, 'btn_buy_tg'), 'countries'),
+      Markup.button.callback(t(lang, 'btn_menu'), 'menu'),
     ],
   ];
 
@@ -572,85 +655,87 @@ export async function showDigitalFolder(ctx, folderId, page = 1) {
   const pathLast = folderData.path?.[folderData.path.length - 1];
   const { emoji, cleanName } = getFolderEmojiAndName({ name: pathLast?.name || '' });
 
-  // Custom header matching Image 2
+  const balLabel = lang === 'km' ? 'សមតុល្យកាបូបរបស់អ្នក' : (lang === 'zh' ? '您的余额' : 'Your balance');
+
+  // Custom localized headers
   let text = '';
   if (fId === 46) {
     text = [
-      `🗳️ <b>Social Media Services</b>\n`,
-      `👛 <b>Your balance:</b> <code>${formatCurrency(currentBal)}</code>\n`,
-      `<blockquote>ℹ️ Services differ in price and quality, and any warranty shown is for reference only. Buy a small amount first to check the quality yourself, then order in bulk.`,
-      `📈 Followers, members, likes, views... for your channels, pages and posts.`,
-      `🪙 Prices are per 1,000. Each service shows its number: type it to find it again.</blockquote>\n`,
-      `<b>Choose a category below 👇</b>`,
+      `<b>${t(lang, 'smm_header_title')}</b>\n`,
+      `👛 <b>${balLabel}:</b> <code>${formatCurrency(currentBal)}</code>\n`,
+      `<blockquote>${t(lang, 'smm_header_quote')}</blockquote>\n`,
+      `<b>${t(lang, 'choose_category_below')}</b>`,
     ].join('\n');
   } else if (fId === 574) {
     text = [
-      `🧠 <b>AI Accounts & Tools</b>\n`,
-      `👛 <b>Your balance:</b> <code>${formatCurrency(currentBal)}</code>\n`,
-      `<blockquote>ℹ️ Premium AI Accounts, Developer APIs & Subscriptions.`,
-      `⚡ Instant automated delivery 24/7 (Credentials, Passwords, 2FA & License Keys).`,
-      `🛡️ Verified accounts with warranty guarantee.</blockquote>\n`,
-      `<b>Choose a category below 👇</b>`,
+      `<b>${t(lang, 'ai_header_title')}</b>\n`,
+      `👛 <b>${balLabel}:</b> <code>${formatCurrency(currentBal)}</code>\n`,
+      `<blockquote>${t(lang, 'ai_header_quote')}</blockquote>\n`,
+      `<b>${t(lang, 'choose_category_below')}</b>`,
     ].join('\n');
   } else {
     const isAiFolder = (folderData.path || []).some((p) => p.id === 574 || /ai\s*account/i.test(p.name));
     const parentPath = folderData.path?.map((p) => p.name).join(' › ') || cleanName;
 
     if (isAiFolder) {
-      text = lang === 'km'
-        ? [
-            `${emoji} <b>${parentPath}</b>\n`,
-            `👛 <b>សមតុល្យកាបូបរបស់អ្នក៖</b> <code>${formatCurrency(currentBal)}</code>\n`,
-            `<blockquote>ℹ️ គុណភាពគណនីមានភាពខុសគ្នា ហើយការធានាលើឈ្មោះគឺសម្រាប់ជាឯកសារយោង។ សូមទិញសាកល្បង ១ ជាមុនសិន រួចទើបកម្ម៉ង់បន្ថែម។`,
-            `👤 គណនី និងកញ្ចប់ជាវសម្រាប់ប្រព័ន្ធ AI & កម្មវិធីផ្សេងៗ។`,
-            `📄 ដឹកជញ្ជូនភ្លាមៗជា Login/Password បន្ទាប់ពីការទូទាត់។</blockquote>\n`,
-            `<b>ចុចលើទំនិញខាងក្រោមដើម្បីមើល និងទិញ 👇</b>`,
-          ].join('\n')
-        : [
-            `${emoji} <b>${parentPath}</b>\n`,
-            `👛 <b>Your balance:</b> <code>${formatCurrency(currentBal)}</code>\n`,
-            `<blockquote>ℹ️ Accounts differ in quality, and any warranty in a name is for reference only. Buy one first to check it yourself, then order more.`,
-            `👤 Accounts and subscriptions for AI tools and apps.`,
-            `📄 Delivered at once, as a file of logins, right after you pay.</blockquote>\n`,
-            `<b>Tap a product to see it and buy 👇</b>`,
-          ].join('\n');
+      text = [
+        `${emoji} <b>${parentPath}</b>\n`,
+        `👛 <b>${balLabel}:</b> <code>${formatCurrency(currentBal)}</code>\n`,
+        `<blockquote>${t(lang, 'ai_header_quote')}</blockquote>\n`,
+        `<b>${t(lang, 'tap_product_buy')}</b>`,
+      ].join('\n');
     } else {
       text = [
         `${emoji} <b>${parentPath}</b>\n`,
-        `👛 <b>Your balance:</b> <code>${formatCurrency(currentBal)}</code>\n`,
-        `<blockquote>ℹ️ Services differ in price and quality, and any warranty shown is for reference only. Buy a small amount first to check the quality yourself, then order in bulk.</blockquote>\n`,
-        `<b>Choose an option below 👇</b>`,
+        `👛 <b>${balLabel}:</b> <code>${formatCurrency(currentBal)}</code>\n`,
+        `<blockquote>${t(lang, 'smm_header_quote')}</blockquote>\n`,
+        `<b>${t(lang, 'choose_option_below')}</b>`,
       ].join('\n');
     }
   }
 
   const rows = [];
 
-  // Case 1: Folder has subfolders (like Social Media Services 46, AI Accounts 574, Telegram 49, TikTok 64)
+  // Case 1: Folder has subfolders (AI Accounts 574, SMM Platforms 46, Telegram 49, TikTok 64, etc.)
   if (folderData.folders && folderData.folders.length > 0) {
-    // Only display subfolders that have count > 0 so customers never click an empty folder!
     const availableFolders = folderData.folders.filter((f) => Number(f.count) > 0);
     const subs = availableFolders.length > 0 ? availableFolders : folderData.folders;
-    const PAGE_SIZE = 16;
+
+    // Detect if subfolder labels are long (e.g. SMM sub-categories like "Fake Member Services (45 Days Non Drop)")
+    // If long OR nested inside an SMM platform (fId !== 46 && fId !== 574), use 1 FULL-WIDTH button per row so text is NEVER clipped!
+    const isLongList = fId !== 46 && fId !== 574 && subs.some((f) => (f.cleanName || f.name || '').length > 16);
+    const PAGE_SIZE = isLongList ? 12 : 16;
     const totalPages = Math.max(1, Math.ceil(subs.length / PAGE_SIZE));
     const safePage = Math.min(Math.max(Number(page) || 1, 1), totalPages);
     const start = (safePage - 1) * PAGE_SIZE;
     const pageItems = subs.slice(start, start + PAGE_SIZE);
 
-    for (let i = 0; i < pageItems.length; i += 2) {
-      const chunk = pageItems.slice(i, i + 2);
-      rows.push(
-        chunk.map((f) => {
-          return Markup.button.callback(`${f.emoji} ${f.cleanName} • ${f.count}`, `digital_folder:${f.id}:1`);
-        })
-      );
+    if (isLongList) {
+      for (const f of pageItems) {
+        const countSuffix = Number(f.count) > 0 ? ` • ${f.count}` : '';
+        const fullLabel = `${f.emoji} ${f.cleanName}${countSuffix}`;
+        const safeLabel = fullLabel.length > 54 ? fullLabel.slice(0, 52) + '…' : fullLabel;
+        rows.push([
+          Markup.button.callback(safeLabel, `digital_folder:${f.id}:1`),
+        ]);
+      }
+    } else {
+      for (let i = 0; i < pageItems.length; i += 2) {
+        const chunk = pageItems.slice(i, i + 2);
+        rows.push(
+          chunk.map((f) => {
+            const countSuffix = Number(f.count) > 0 ? ` • ${f.count}` : '';
+            return Markup.button.callback(`${f.emoji} ${f.cleanName}${countSuffix}`, `digital_folder:${f.id}:1`);
+          })
+        );
+      }
     }
 
     if (totalPages > 1) {
       const navRow = [];
-      if (safePage > 1) navRow.push(Markup.button.callback('◀ Prev', `digital_folder:${fId}:${safePage - 1}`));
+      if (safePage > 1) navRow.push(Markup.button.callback(t(lang, 'btn_prev'), `digital_folder:${fId}:${safePage - 1}`));
       navRow.push(Markup.button.callback(`📄 ${safePage} / ${totalPages}`, 'noop'));
-      if (safePage < totalPages) navRow.push(Markup.button.callback('Next ▶', `digital_folder:${fId}:${safePage + 1}`));
+      if (safePage < totalPages) navRow.push(Markup.button.callback(t(lang, 'btn_next'), `digital_folder:${fId}:${safePage + 1}`));
       rows.push(navRow);
     }
 
@@ -660,45 +745,40 @@ export async function showDigitalFolder(ctx, folderId, page = 1) {
     const backCallback = parentId ? `digital_folder:${parentId}:1` : 'digital_categories';
 
     rows.push([
-      Markup.button.callback('📄 Find by service number', 'find_service_number'),
+      Markup.button.callback(t(lang, 'btn_find_service'), 'find_service_number'),
     ]);
     rows.push([
-      Markup.button.callback('🔙 Back', backCallback),
-      Markup.button.callback('🏠 Main Menu', 'menu'),
+      Markup.button.callback(t(lang, 'btn_back'), backCallback),
+      Markup.button.callback(t(lang, 'btn_menu'), 'menu'),
     ]);
   }
-  // Case 2: Folder has products (like Canva 598, CapCut 579, Software 2)
+  // Case 2: Folder has products (AI items or SMM services)
   else if (folderData.products && folderData.products.length > 0) {
-    const prods = folderData.products.filter((p) => p.inStock && isAiCustomerAllowed(p.price));
+    const prods = folderData.products.filter((p) => {
+      if (!p.inStock) return false;
+      if (p.kind === 'SMM') return isSmmCustomerAllowed(p);
+      return isAiCustomerAllowed(p.price);
+    });
 
     if (prods.length === 0) {
-      const parentPath = folderData.path?.map((p) => p.name).join(' > ') || cleanName;
-      const emptyText = lang === 'km'
-        ? [
-            `${emoji} <b>${parentPath}</b>\n`,
-            `👛 <b>សមតុល្យកាបូបរបស់អ្នក៖</b> <code>${formatCurrency(currentBal)}</code>\n`,
-            `<blockquote>⚠️ <b>ទំនិញអស់ពីស្តុកបណ្តោះអាសន្ន (Out of Stock)</b></blockquote>\n`,
-            `<i>ប្រភេទនេះបច្ចុប្បន្នទំនិញត្រូវបានលក់អស់។ ប្រព័ន្ធកំពុងបន្ថែមស្តុកថ្មីក្នុងពេលឆាប់ៗនេះ!</i>\n\n`,
-            `👇 <i>សូមជ្រើសរើសប្រភេទផ្សេងទៀត ឬស្វែងរកតាមលេខកូដសេវា៖</i>`,
-          ].join('\n')
-        : [
-            `${emoji} <b>${parentPath}</b>\n`,
-            `👛 <b>Your balance:</b> <code>${formatCurrency(currentBal)}</code>\n`,
-            `<blockquote>⚠️ <b>Currently Out of Stock / Restocking Soon</b></blockquote>\n`,
-            `<i>There are currently no active products in this category. Our supplier is restocking fresh accounts shortly!</i>\n\n`,
-            `👇 <i>Please choose another category or search by Service ID:</i>`,
-          ].join('\n');
+      const parentPath = folderData.path?.map((p) => p.name).join(' › ') || cleanName;
+      const emptyText = [
+        `${emoji} <b>${parentPath}</b>\n`,
+        `👛 <b>${balLabel}:</b> <code>${formatCurrency(currentBal)}</code>\n`,
+        `${t(lang, 'no_products_stock')}\n`,
+        `${t(lang, 'no_products_hint')}`,
+      ].join('\n');
 
       const pathLen = folderData.path?.length || 0;
       const parentId = pathLen > 1 ? folderData.path[pathLen - 2].id : (fId === 574 || fId === 46 ? 0 : 574);
       const backCallback = parentId ? `digital_folder:${parentId}:1` : 'digital_categories';
 
       rows.push([
-        Markup.button.callback(lang === 'km' ? '🔍 ស្វែងរកតាមលេខកូដ (ID)' : '🔍 Find by service number', 'find_service_number'),
+        Markup.button.callback(t(lang, 'btn_find_service'), 'find_service_number'),
       ]);
       rows.push([
-        Markup.button.callback(lang === 'km' ? '🔙 ត្រឡប់ក្រោយ' : '🔙 Back to Categories', backCallback),
-        Markup.button.callback(lang === 'km' ? '🏠 ម៉ឺនុយដើម' : '🏠 Main Menu', 'menu'),
+        Markup.button.callback(t(lang, 'btn_back'), backCallback),
+        Markup.button.callback(t(lang, 'btn_menu'), 'menu'),
       ]);
 
       const emptyKeyboard = Markup.inlineKeyboard(rows);
@@ -718,14 +798,26 @@ export async function showDigitalFolder(ctx, folderId, page = 1) {
     const pageItems = prods.slice(start, start + PAGE_SIZE);
 
     for (const p of pageItems) {
-      const custPrice = calculateAiCustomerPrice(p.price);
-      const itemEmoji = emoji || '✨';
-      const priceFormatted = formatCurrency(custPrice);
-      const stockBadge = (p.in_stock != null && p.in_stock > 0) ? ` • [${p.in_stock}]` : (p.stock && p.stock !== 99 && p.stock > 0 ? ` • [${p.stock}]` : '');
-      const maxNameLen = stockBadge ? 22 : 28;
-      const cleanName = p.name.replace(/\s+/g, ' ').trim();
-      const shortName = cleanName.length > maxNameLen ? cleanName.slice(0, maxNameLen) + '…' : cleanName;
-      const btnLabel = `${itemEmoji} ${priceFormatted} • ${shortName}${stockBadge}`;
+      const itemEmoji = emoji || (p.kind === 'SMM' ? '🗳️' : '✨');
+      const cleanTitle = p.name.replace(/\s+/g, ' ').trim();
+
+      let btnLabel = '';
+      if (p.kind === 'SMM') {
+        const custPer1k = calculateSmmPricePer1000(p);
+        const rateLabel = formatSmmRate(custPer1k);
+        const prefix = `${itemEmoji} ${rateLabel}/1K • `;
+        const maxLen = Math.max(24, 52 - prefix.length);
+        const shortName = cleanTitle.length > maxLen ? cleanTitle.slice(0, maxLen - 1) + '…' : cleanTitle;
+        btnLabel = `${prefix}${shortName}`;
+      } else {
+        const custPrice = calculateAiCustomerPrice(p.price);
+        const priceFormatted = formatCurrency(custPrice);
+        const stockBadge = (p.in_stock != null && p.in_stock > 0) ? ` • [${p.in_stock}]` : (p.stock && p.stock !== 99 && p.stock > 0 ? ` • [${p.stock}]` : '');
+        const prefix = `${itemEmoji} ${priceFormatted} • `;
+        const maxLen = Math.max(20, 50 - prefix.length - stockBadge.length);
+        const shortName = cleanTitle.length > maxLen ? cleanTitle.slice(0, maxLen - 1) + '…' : cleanTitle;
+        btnLabel = `${prefix}${shortName}${stockBadge}`;
+      }
 
       rows.push([
         Markup.button.callback(btnLabel, `digital_product:${p.id}`),
@@ -734,9 +826,9 @@ export async function showDigitalFolder(ctx, folderId, page = 1) {
 
     if (totalPages > 1) {
       const navRow = [];
-      if (safePage > 1) navRow.push(Markup.button.callback('◀ Prev', `digital_folder:${fId}:${safePage - 1}`));
+      if (safePage > 1) navRow.push(Markup.button.callback(t(lang, 'btn_prev'), `digital_folder:${fId}:${safePage - 1}`));
       navRow.push(Markup.button.callback(`📄 ${safePage} / ${totalPages}`, 'noop'));
-      if (safePage < totalPages) navRow.push(Markup.button.callback('Next ▶', `digital_folder:${fId}:${safePage + 1}`));
+      if (safePage < totalPages) navRow.push(Markup.button.callback(t(lang, 'btn_next'), `digital_folder:${fId}:${safePage + 1}`));
       rows.push(navRow);
     }
 
@@ -745,26 +837,29 @@ export async function showDigitalFolder(ctx, folderId, page = 1) {
     const backCallback = parentId ? `digital_folder:${parentId}:1` : 'digital_categories';
 
     rows.push([
-      Markup.button.callback(lang === 'km' ? '🔙 ត្រឡប់ក្រោយ' : '🔙 Back', backCallback),
-      Markup.button.callback(lang === 'km' ? '🏠 ម៉ឺនុយដើម' : '🏠 Main Menu', 'menu'),
+      Markup.button.callback(t(lang, 'btn_back'), backCallback),
+      Markup.button.callback(t(lang, 'btn_menu'), 'menu'),
     ]);
   } else {
     // Empty folder fallback
-    const parentPath = folderData.path?.map((p) => p.name).join(' > ') || cleanName;
-    const emptyText = lang === 'km'
-      ? `${emoji} <b>${parentPath}</b>\n\n👛 <b>សមតុល្យកាបូប៖</b> <code>${formatCurrency(currentBal)}</code>\n\n<blockquote>⚠️ <b>មិនទាន់មានទំនិញក្នុងប្រភេទនេះនៅឡើយទេ</b></blockquote>\n\n👇 <i>សូមជ្រើសរើសប្រភេទផ្សេងទៀត ឬស្វែងរកតាមលេខកូដសេវា៖</i>`
-      : `${emoji} <b>${parentPath}</b>\n\n👛 <b>Your balance:</b> <code>${formatCurrency(currentBal)}</code>\n\n<blockquote>⚠️ <b>No active products currently available in this category.</b></blockquote>\n\n👇 <i>Please choose another category or search by Service ID:</i>`;
+    const parentPath = folderData.path?.map((p) => p.name).join(' › ') || cleanName;
+    const emptyText = [
+      `${emoji} <b>${parentPath}</b>\n`,
+      `👛 <b>${balLabel}:</b> <code>${formatCurrency(currentBal)}</code>\n`,
+      `${t(lang, 'no_products_stock')}\n`,
+      `${t(lang, 'no_products_hint')}`,
+    ].join('\n');
 
     const pathLen = folderData.path?.length || 0;
     const parentId = pathLen > 1 ? folderData.path[pathLen - 2].id : (fId === 574 || fId === 46 ? 0 : 574);
     const backCallback = parentId ? `digital_folder:${parentId}:1` : 'digital_categories';
 
     rows.push([
-      Markup.button.callback(lang === 'km' ? '🔍 ស្វែងរកតាមលេខកូដ (ID)' : '🔍 Find by service number', 'find_service_number'),
+      Markup.button.callback(t(lang, 'btn_find_service'), 'find_service_number'),
     ]);
     rows.push([
-      Markup.button.callback(lang === 'km' ? '🔙 ត្រឡប់ក្រោយ' : '🔙 Back to Categories', backCallback),
-      Markup.button.callback(lang === 'km' ? '🏠 ម៉ឺនុយដើម' : '🏠 Main Menu', 'menu'),
+      Markup.button.callback(t(lang, 'btn_back'), backCallback),
+      Markup.button.callback(t(lang, 'btn_menu'), 'menu'),
     ]);
     text = emptyText;
   }
@@ -782,26 +877,26 @@ export async function showDigitalFolder(ctx, folderId, page = 1) {
 }
 
 /**
- * Prompt customer to enter Service ID or Product Number
+ * Prompt customer to enter Service ID, Product ID, or keyword
  */
 export async function promptFindServiceNumber(ctx) {
   if (ctx.callbackQuery) {
     await ctx.answerCbQuery().catch(() => {});
   }
   const userId = String(ctx.from?.id);
+  const lang = ctx.from?.id ? await getUserLanguage(ctx.from.id) : 'en';
   pendingServiceSearchByUser.set(userId, true);
 
   const text = [
-    `🔍 <b>Find by Service Number / Product ID</b>`,
+    t(lang, 'find_service_title'),
     `━━━━━━━━━━━━━━━━━━━━`,
-    `Please type the Service ID or Product Number below:`,
-    `(Examples: <code>7525</code> for Canva, <code>884</code> for Telegram SMM)`,
+    t(lang, 'find_service_prompt'),
     `━━━━━━━━━━━━━━━━━━━━`,
-    `👇 <i>Type the number directly into the chat:</i>`,
+    t(lang, 'find_service_hint'),
   ].join('\n');
 
   const keyboard = Markup.inlineKeyboard([
-    [Markup.button.callback('❌ Cancel', 'digital_categories')],
+    [Markup.button.callback(t(lang, 'btn_cancel'), 'digital_categories')],
   ]);
 
   if (ctx.callbackQuery) {
@@ -893,7 +988,7 @@ export async function showDigitalProducts(ctx, category = 'all', page = 1) {
 }
 
 /**
- * Show Detailed Product Preview Screen
+ * Show Detailed Product Preview Screen (Supports AI Accounts & Social Media Services)
  */
 export async function showDigitalProductDetails(ctx, productId) {
   const userId = ctx.from?.id;
@@ -907,20 +1002,131 @@ export async function showDigitalProductDetails(ctx, productId) {
   if (!product || !product.inStock) {
     const outMsg = lang === 'km'
       ? `⚠️ <b>ទំនិញនេះត្រូវបានលក់អស់ពីស្តុកហើយ (Out of Stock)!</b>\n\nសូមជ្រើសរើសទំនិញផ្សេងទៀត ឬពិនិត្យម្តងទៀតនៅពេលក្រោយ។`
-      : `⚠️ <b>This product is currently out of stock!</b>\n\nPlease select another product or explore other categories.`;
+      : (lang === 'zh'
+        ? `⚠️ <b>该商品暂时缺货！</b>\n\n请选择其他商品或浏览其他分类。`
+        : `⚠️ <b>This product is currently out of stock!</b>\n\nPlease select another product or explore other categories.`);
     await ctx.reply(outMsg, {
       parse_mode: 'HTML',
       ...Markup.inlineKeyboard([
-        [Markup.button.callback(lang === 'km' ? '🔙 ត្រឡប់ក្រោយ' : '🔙 Back to Categories', 'digital_categories')],
-        [Markup.button.callback('🏠 Main Menu', 'menu')],
+        [Markup.button.callback(t(lang, 'btn_back'), 'digital_categories')],
+        [Markup.button.callback(t(lang, 'btn_menu'), 'menu')],
       ]),
     });
     return;
   }
 
-  const custPrice = calculateAiCustomerPrice(product.price);
   const wallet = await getWallet(userId);
   const currentBal = Number(wallet?.balance || 0);
+  const backTarget = product.folderId
+    ? `digital_folder:${product.folderId}:1`
+    : (product.category ? `digital_category:${product.category}:1` : 'digital_categories');
+
+  // --- BRANCH 1: Social Media Service (SMM) ---
+  if (product.kind === 'SMM') {
+    const custPer1k = calculateSmmPricePer1000(product);
+    const rateLabel = formatSmmRate(custPer1k);
+    const minQty = Number(product.minQty || 10);
+    const maxQty = Number(product.maxQty || 100000);
+    const minOrderCost = calculateSmmOrderTotal(product, minQty);
+    const hasEnough = currentBal >= minOrderCost;
+
+    const platformName = product.smm?.platform
+      ? product.smm.platform.charAt(0).toUpperCase() + product.smm.platform.slice(1)
+      : 'Social Media';
+    const avgTime = product.smm?.avg || 'Instant';
+    const refillTxt = product.smm?.refill
+      ? (lang === 'km' ? '🟢 មានការធានា Refill' : (lang === 'zh' ? '🟢 支持补粉 (Refill)' : '🟢 Refill Supported'))
+      : (lang === 'km' ? '⚪ តាមការពិពណ៌នា' : (lang === 'zh' ? '⚪ 按服务说明' : '⚪ As Described'));
+    const exampleInput = product.smm?.example || 'https://t.me/yourchannel';
+    const serviceNum = product.smm?.service || product.id;
+
+    const text = lang === 'km'
+      ? [
+          `🗳️ <b>${product.name}</b>`,
+          `━━━━━━━━━━━━━━━━━━━━`,
+          `🔢 <b>លេខកូដសេវា៖</b> <code>#${product.id}</code> (Service: ${serviceNum})`,
+          `📱 <b>បណ្តាញ៖</b> <b>${platformName}</b>`,
+          `🪙 <b>តម្លៃក្នុង 1,000៖</b> <code>${rateLabel} / 1,000</code>`,
+          `📊 <b>ចំនួនទិញអប្បបរមា / អតិបរមា៖</b> <code>${minQty.toLocaleString()} – ${maxQty.toLocaleString()}</code>`,
+          `💵 <b>តម្លៃចាប់ផ្តើម (${minQty} qty)៖</b> <code>${formatCurrency(minOrderCost)}</code>`,
+          `⏱️ <b>ល្បឿនដំណើរការមធ្យម៖</b> <code>${avgTime}</code>`,
+          `🛡️ <b>ការធានា៖</b> ${refillTxt}`,
+          `👛 <b>សមតុល្យកាបូប៖</b> <code>${formatCurrency(currentBal)}</code>`,
+          `━━━━━━━━━━━━━━━━━━━━`,
+          `🔗 <b>តម្រូវការ Link/Username៖</b> <code>${exampleInput}</code>`,
+          `⚠️ <i>សូមប្រាកដថា Account ឬ Channel របស់អ្នកជា Public មុនពេលកម្ម៉ង់។</i>`,
+        ].join('\n')
+      : (lang === 'zh'
+        ? [
+            `🗳️ <b>${product.name}</b>`,
+            `━━━━━━━━━━━━━━━━━━━━`,
+            `🔢 <b>产品编号：</b> <code>#${product.id}</code> (服务ID: ${serviceNum})`,
+            `📱 <b>所属平台：</b> <b>${platformName}</b>`,
+            `🪙 <b>每 1,000 价格：</b> <code>${rateLabel} / 1,000</code>`,
+            `📊 <b>下单数量范围：</b> <code>${minQty.toLocaleString()} – ${maxQty.toLocaleString()}</code>`,
+            `💵 <b>最低下单费用 (${minQty})：</b> <code>${formatCurrency(minOrderCost)}</code>`,
+            `⏱️ <b>平均完成速度：</b> <code>${avgTime}</code>`,
+            `🛡️ <b>质保/补粉：</b> ${refillTxt}`,
+            `👛 <b>钱包余额：</b> <code>${formatCurrency(currentBal)}</code>`,
+            `━━━━━━━━━━━━━━━━━━━━`,
+            `🔗 <b>输入格式示例：</b> <code>${exampleInput}</code>`,
+            `⚠️ <i>下单前请确保您的频道或账号设为公开 (Public)。</i>`,
+          ].join('\n')
+        : [
+            `🗳️ <b>${product.name}</b>`,
+            `━━━━━━━━━━━━━━━━━━━━`,
+            `🔢 <b>Product ID:</b> <code>#${product.id}</code> (Service: ${serviceNum})`,
+            `📱 <b>Platform:</b> <b>${platformName}</b>`,
+            `🪙 <b>Price per 1,000:</b> <code>${rateLabel} / 1,000</code>`,
+            `📊 <b>Min / Max Order:</b> <code>${minQty.toLocaleString()} – ${maxQty.toLocaleString()}</code>`,
+            `💵 <b>Minimum Cost (${minQty} qty):</b> <code>${formatCurrency(minOrderCost)}</code>`,
+            `⏱️ <b>Average Delivery Time:</b> <code>${avgTime}</code>`,
+            `🛡️ <b>Warranty / Refill:</b> ${refillTxt}`,
+            `👛 <b>Your Wallet Balance:</b> <code>${formatCurrency(currentBal)}</code>`,
+            `━━━━━━━━━━━━━━━━━━━━`,
+            `🔗 <b>Required Input:</b> <code>${exampleInput}</code>`,
+            `⚠️ <i>Make sure your target channel/account/post is Public during delivery.</i>`,
+          ].join('\n'));
+
+    const smmOrderBtn = lang === 'km'
+      ? `🛒 កម្ម៉ង់សេវាកម្មនេះ (${rateLabel}/1K)`
+      : (lang === 'zh'
+        ? `🛒 立即下单此服务 (${rateLabel}/1K)`
+        : `🛒 Order This Service (${rateLabel}/1K)`);
+
+    const buttons = [];
+    if (hasEnough) {
+      buttons.push([Markup.button.callback(smmOrderBtn, `smm_order_start:${product.id}`)]);
+    } else {
+      const needMore = Math.max(0.1, minOrderCost - currentBal);
+      buttons.push([
+        Markup.button.callback(
+          lang === 'km'
+            ? `💸 បញ្ចូលលុយ (+${formatCurrency(needMore)} ទៀត)`
+            : (lang === 'zh' ? `💸 充值余额 (还需 ${formatCurrency(needMore)})` : `💸 Top Up Balance (+${formatCurrency(needMore)} needed)`),
+          'topup'
+        ),
+      ]);
+    }
+
+    buttons.push([
+      Markup.button.callback(t(lang, 'btn_back'), backTarget),
+      Markup.button.callback(t(lang, 'btn_menu'), 'menu'),
+    ]);
+
+    const keyboard = Markup.inlineKeyboard(buttons);
+    if (ctx.callbackQuery) {
+      try {
+        await ctx.editMessageText(text, { parse_mode: 'HTML', ...keyboard });
+        return;
+      } catch {}
+    }
+    await ctx.reply(text, { parse_mode: 'HTML', ...keyboard });
+    return;
+  }
+
+  // --- BRANCH 2: AI Account / Digital Product ---
+  const custPrice = calculateAiCustomerPrice(product.price);
   const hasEnough = currentBal >= custPrice;
 
   // Clean description
@@ -929,40 +1135,79 @@ export async function showDigitalProductDetails(ctx, productId) {
     cleanDesc = cleanDesc.slice(0, 580) + '...';
   }
 
-  const text = [
-    `💎 <b>${product.name.toUpperCase()}</b>`,
-    `━━━━━━━━━━━━━━━━━━━━`,
-    `📦 <b>Stock Available:</b> <code>${product.stock} units</code>`,
-    `💰 <b>Price:</b> <code>${formatCurrency(custPrice)}</code>`,
-    `💳 <b>Your Wallet Balance:</b> <code>${formatCurrency(currentBal)}</code>`,
-    `💵 <b>Balance After Purchase:</b> <code>${formatCurrency(Math.max(0, currentBal - custPrice))}</code>`,
-    `━━━━━━━━━━━━━━━━━━━━`,
-    `📋 <b>Product Features & Warranty:</b>`,
-    `${cleanDesc || 'Instant Automated License / Redeem Link delivery.'}`,
-    `━━━━━━━━━━━━━━━━━━━━`,
-    hasEnough
-      ? `✅ <i>Click "Confirm & Buy" below to receive your product instantly!</i>`
-      : `⚠️ <i>Your wallet balance is insufficient. Please top up to purchase.</i>`,
-  ].join('\n');
+  const text = lang === 'km'
+    ? [
+        `💎 <b>${product.name}</b>`,
+        `━━━━━━━━━━━━━━━━━━━━`,
+        `🔢 <b>លេខកូដផលិតផល៖</b> <code>#${product.id}</code>`,
+        `📦 <b>ស្តុកដែលមាន៖</b> <code>${product.stock}</code>`,
+        `💰 <b>តម្លៃលក់៖</b> <code>${formatCurrency(custPrice)}</code>`,
+        `💳 <b>សមតុល្យកាបូប៖</b> <code>${formatCurrency(currentBal)}</code>`,
+        `💵 <b>សមតុល្យនៅសល់៖</b> <code>${formatCurrency(Math.max(0, currentBal - custPrice))}</code>`,
+        `━━━━━━━━━━━━━━━━━━━━`,
+        `📋 <b>ព័ត៌មានលម្អិត & ការធានា៖</b>`,
+        `${cleanDesc || 'ទទួលបានគណនី ឬ Redeem Link ស្វ័យប្រវត្តិភ្លាមៗបន្ទាប់ពីបង់ប្រាក់។'}`,
+        `━━━━━━━━━━━━━━━━━━━━`,
+        hasEnough
+          ? `✅ <i>ចុច «បញ្ជាក់ការទិញ» ខាងក្រោមដើម្បីទទួលទំនិញភ្លាមៗ!</i>`
+          : `⚠️ <i>សមតុល្យកាបូបមិនគ្រប់គ្រាន់ទេ។ សូមបញ្ចូលលុយជាមុនសិន។</i>`,
+      ].join('\n')
+    : (lang === 'zh'
+      ? [
+          `💎 <b>${product.name}</b>`,
+          `━━━━━━━━━━━━━━━━━━━━`,
+          `🔢 <b>商品编号：</b> <code>#${product.id}</code>`,
+          `📦 <b>可用库存：</b> <code>${product.stock}</code>`,
+          `💰 <b>售价：</b> <code>${formatCurrency(custPrice)}</code>`,
+          `💳 <b>钱包余额：</b> <code>${formatCurrency(currentBal)}</code>`,
+          `💵 <b>购买后余额：</b> <code>${formatCurrency(Math.max(0, currentBal - custPrice))}</code>`,
+          `━━━━━━━━━━━━━━━━━━━━`,
+          `📋 <b>商品介绍与质保说明：</b>`,
+          `${cleanDesc || '付款后系统立即自动发送账号密码或兑换链接。'}`,
+          `━━━━━━━━━━━━━━━━━━━━`,
+          hasEnough
+            ? `✅ <i>点击下方「确认购买」即可秒级收货！</i>`
+            : `⚠️ <i>钱包余额不足，请先充值后再购买。</i>`,
+        ].join('\n')
+      : [
+          `💎 <b>${product.name}</b>`,
+          `━━━━━━━━━━━━━━━━━━━━`,
+          `🔢 <b>Product ID:</b> <code>#${product.id}</code>`,
+          `📦 <b>Stock Available:</b> <code>${product.stock} units</code>`,
+          `💰 <b>Price:</b> <code>${formatCurrency(custPrice)}</code>`,
+          `💳 <b>Your Wallet Balance:</b> <code>${formatCurrency(currentBal)}</code>`,
+          `💵 <b>Balance After Purchase:</b> <code>${formatCurrency(Math.max(0, currentBal - custPrice))}</code>`,
+          `━━━━━━━━━━━━━━━━━━━━`,
+          `📋 <b>Product Features & Warranty:</b>`,
+          `${cleanDesc || 'Instant Automated License / Redeem Link delivery.'}`,
+          `━━━━━━━━━━━━━━━━━━━━`,
+          hasEnough
+            ? `✅ <i>Click "Confirm & Buy" below to receive your product instantly!</i>`
+            : `⚠️ <i>Your wallet balance is insufficient. Please top up to purchase.</i>`,
+        ].join('\n'));
 
   const buttons = [];
   if (hasEnough) {
+    const buyLabel = lang === 'km'
+      ? `🛒 បញ្ជាក់ការទិញ (${formatCurrency(custPrice)})`
+      : (lang === 'zh' ? `🛒 确认购买 (${formatCurrency(custPrice)})` : `🛒 Confirm & Buy (${formatCurrency(custPrice)})`);
     buttons.push([
-      Markup.button.callback(`🛒 Confirm & Buy (${formatCurrency(custPrice)})`, `buy_digital:${product.id}`)
+      Markup.button.callback(buyLabel, `buy_digital:${product.id}`),
     ]);
   } else {
     buttons.push([
-      Markup.button.callback(`💸 Top Up Balance (+${formatCurrency(custPrice - currentBal)} needed)`, 'topup')
+      Markup.button.callback(
+        lang === 'km'
+          ? `💸 បញ្ចូលលុយ (+${formatCurrency(custPrice - currentBal)} ទៀត)`
+          : (lang === 'zh' ? `💸 充值余额 (还需 ${formatCurrency(custPrice - currentBal)})` : `💸 Top Up Balance (+${formatCurrency(custPrice - currentBal)} needed)`),
+        'topup'
+      ),
     ]);
   }
 
-  const backTarget = product.folderId
-    ? `digital_folder:${product.folderId}:1`
-    : (product.category ? `digital_category:${product.category}:1` : 'digital_categories');
-
   buttons.push([
-    Markup.button.callback('🔙 Back', backTarget),
-    Markup.button.callback('🏠 Main Menu', 'menu'),
+    Markup.button.callback(t(lang, 'btn_back'), backTarget),
+    Markup.button.callback(t(lang, 'btn_menu'), 'menu'),
   ]);
 
   const keyboard = Markup.inlineKeyboard(buttons);
@@ -978,11 +1223,500 @@ export async function showDigitalProductDetails(ctx, productId) {
 }
 
 /**
- * Handle Digital Product Purchase
+ * Step 1 (SMM): Prompt customer for target Link / Username
+ */
+export async function startSmmOrder(ctx, productId) {
+  const userId = String(ctx.from?.id);
+  const lang = ctx.from?.id ? await getUserLanguage(ctx.from.id) : 'en';
+  if (ctx.callbackQuery) await ctx.answerCbQuery().catch(() => {});
+
+  const product = await getAitoolifyProductById(productId);
+  if (!product || product.kind !== 'SMM' || !product.inStock) {
+    await ctx.reply(t(lang, 'no_products_stock'), {
+      parse_mode: 'HTML',
+      ...getMainInlineKeyboard(false, lang),
+    });
+    return;
+  }
+
+  pendingSmmOrderByUser.set(userId, {
+    productId: product.id,
+    step: 'awaiting_link',
+    link: '',
+    qty: 0,
+  });
+
+  const exampleInput = product.smm?.example || 'https://t.me/YourChannel';
+  const inputType = product.smm?.input || 'url';
+
+  const text = lang === 'km'
+    ? [
+        `🔗 <b>ជំហានទី ១/២៖ បញ្ចូល Link ឬ Username</b>`,
+        `━━━━━━━━━━━━━━━━━━━━`,
+        `📦 <b>សេវាកម្ម៖</b> ${product.name}`,
+        `📝 <b>តម្រូវការ៖</b> <code>${inputType}</code>`,
+        `💡 <b>ឧទាហរណ៍៖</b> <code>${exampleInput}</code>`,
+        `━━━━━━━━━━━━━━━━━━━━`,
+        `⚠️ <i>សូមប្រាកដថាគណនី/Channel ជា Public មុនពេលផ្ញើ Link។</i>`,
+        `👇 <i>សូមផ្ញើ Link ឬ @username របស់អ្នកក្នុងឆាតខាងក្រោម៖</i>`,
+      ].join('\n')
+    : (lang === 'zh'
+      ? [
+          `🔗 <b>第 1/2 步：发送目标链接或用户名</b>`,
+          `━━━━━━━━━━━━━━━━━━━━`,
+          `📦 <b>服务名称：</b> ${product.name}`,
+          `📝 <b>输入类型：</b> <code>${inputType}</code>`,
+          `💡 <b>格式示例：</b> <code>${exampleInput}</code>`,
+          `━━━━━━━━━━━━━━━━━━━━`,
+          `⚠️ <i>下单前请确认目标频道或主页处于公开状态。</i>`,
+          `👇 <i>请直接在下方聊天框发送链接或 @用户名：</i>`,
+        ].join('\n')
+      : [
+          `🔗 <b>STEP 1/2: SEND TARGET LINK OR USERNAME</b>`,
+          `━━━━━━━━━━━━━━━━━━━━`,
+          `📦 <b>Service:</b> ${product.name}`,
+          `📝 <b>Input Type:</b> <code>${inputType}</code>`,
+          `💡 <b>Example:</b> <code>${exampleInput}</code>`,
+          `━━━━━━━━━━━━━━━━━━━━`,
+          `⚠️ <i>Please ensure your target channel/account/post is Public.</i>`,
+          `👇 <i>Type or paste your link directly in the chat below:</i>`,
+        ].join('\n'));
+
+  const keyboard = Markup.inlineKeyboard([
+    [Markup.button.callback(t(lang, 'btn_cancel'), `digital_product:${product.id}`)],
+  ]);
+
+  if (ctx.callbackQuery) {
+    try {
+      await ctx.editMessageText(text, { parse_mode: 'HTML', ...keyboard });
+      return;
+    } catch {}
+  }
+
+  await ctx.reply(text, { parse_mode: 'HTML', ...keyboard });
+}
+
+/**
+ * Step 2 (SMM): Prompt customer for Order Quantity (with quick preset buttons)
+ */
+export async function promptSmmQuantity(ctx, linkInput) {
+  const userId = String(ctx.from?.id);
+  const lang = ctx.from?.id ? await getUserLanguage(ctx.from.id) : 'en';
+  const session = pendingSmmOrderByUser.get(userId);
+  if (!session) return false;
+
+  const cleanLink = String(linkInput || '').trim();
+  if (!cleanLink || cleanLink.length > 500) {
+    await ctx.reply(
+      lang === 'km'
+        ? '⚠️ សូមបញ្ចូល Link ឬ Username ឱ្យបានត្រឹមត្រូវ (១ – ៥០០ តួអក្សរ)។'
+        : (lang === 'zh' ? '⚠️ 请输入有效的链接或用户名（1-500字符）。' : '⚠️ Please provide a valid link or username (1–500 characters).')
+    );
+    return true;
+  }
+
+  const product = await getAitoolifyProductById(session.productId);
+  if (!product) {
+    clearUserSmmState(userId);
+    return false;
+  }
+
+  session.link = cleanLink;
+  session.step = 'awaiting_qty';
+  pendingSmmOrderByUser.set(userId, session);
+
+  const minQty = Number(product.minQty || 10);
+  const maxQty = Number(product.maxQty || 100000);
+  const custPer1k = calculateSmmPricePer1000(product);
+  const rateLabel = formatSmmRate(custPer1k);
+
+  // Build valid quick preset quantity buttons
+  const candidates = [minQty, 100, 250, 500, 1000, 2500, 5000, 10000];
+  const uniquePresets = [...new Set(candidates)]
+    .filter((q) => q >= minQty && q <= maxQty)
+    .slice(0, 6);
+
+  const presetRows = [];
+  for (let i = 0; i < uniquePresets.length; i += 2) {
+    const chunk = uniquePresets.slice(i, i + 2);
+    presetRows.push(
+      chunk.map((qty) => {
+        const total = calculateSmmOrderTotal(product, qty);
+        return Markup.button.callback(
+          `${qty.toLocaleString()} (${formatCurrency(total)})`,
+          `smm_qty:${product.id}:${qty}`
+        );
+      })
+    );
+  }
+  presetRows.push([Markup.button.callback(t(lang, 'btn_cancel'), `digital_product:${product.id}`)]);
+
+  const text = lang === 'km'
+    ? [
+        `🔢 <b>ជំហានទី ២/២៖ ជ្រើសរើស ឬវាយចំនួន (Quantity)</b>`,
+        `━━━━━━━━━━━━━━━━━━━━`,
+        `🔗 <b>គោលដៅ៖</b> <code>${cleanLink}</code>`,
+        `🪙 <b>តម្លៃ៖</b> <code>${rateLabel} / 1,000</code>`,
+        `📊 <b>អប្បបរមា៖</b> <code>${minQty.toLocaleString()}</code> | <b>អតិបរមា៖</b> <code>${maxQty.toLocaleString()}</code>`,
+        `━━━━━━━━━━━━━━━━━━━━`,
+        `👇 <i>ចុចប៊ូតុងចំនួនរហ័សខាងក្រោម ឬវាយចំនួនជាលេខផ្ទាល់ក្នុងឆាត៖</i>`,
+      ].join('\n')
+    : (lang === 'zh'
+      ? [
+          `🔢 <b>第 2/2 步：选择或输入下单数量</b>`,
+          `━━━━━━━━━━━━━━━━━━━━`,
+          `🔗 <b>目标链接：</b> <code>${cleanLink}</code>`,
+          `🪙 <b>单价：</b> <code>${rateLabel} / 1,000</code>`,
+          `📊 <b>最小数量：</b> <code>${minQty.toLocaleString()}</code> | <b>最大数量：</b> <code>${maxQty.toLocaleString()}</code>`,
+          `━━━━━━━━━━━━━━━━━━━━`,
+          `👇 <i>请点击下方快捷数量按钮，或在聊天框直接发送数量数字：</i>`,
+        ].join('\n')
+      : [
+          `🔢 <b>STEP 2/2: CHOOSE OR TYPE QUANTITY</b>`,
+          `━━━━━━━━━━━━━━━━━━━━`,
+          `🔗 <b>Target:</b> <code>${cleanLink}</code>`,
+          `🪙 <b>Rate:</b> <code>${rateLabel} / 1,000</code>`,
+          `📊 <b>Min:</b> <code>${minQty.toLocaleString()}</code> | <b>Max:</b> <code>${maxQty.toLocaleString()}</code>`,
+          `━━━━━━━━━━━━━━━━━━━━`,
+          `👇 <i>Tap a quick preset button below or type any exact number:</i>`,
+        ].join('\n'));
+
+  await ctx.reply(text, {
+    parse_mode: 'HTML',
+    ...Markup.inlineKeyboard(presetRows),
+  });
+  return true;
+}
+
+/**
+ * Step 3 (SMM): Show SMM Order Cost & Confirmation Screen
+ */
+export async function showSmmOrderPreview(ctx, productId, qtyInput) {
+  const userId = String(ctx.from?.id);
+  const lang = ctx.from?.id ? await getUserLanguage(ctx.from.id) : 'en';
+  if (ctx.callbackQuery) await ctx.answerCbQuery().catch(() => {});
+
+  const session = pendingSmmOrderByUser.get(userId);
+  if (!session || Number(session.productId) !== Number(productId) || !session.link) {
+    await ctx.reply(
+      lang === 'km'
+        ? '⚠️ សម័យកម្ម៉ង់បានផុតកំណត់។ សូមជ្រើសរើសសេវាកម្មម្តងទៀត។'
+        : (lang === 'zh' ? '⚠️ 下单会话已过期，请重新选择服务。' : '⚠️ Order session expired. Please select the service again.'),
+      getMainInlineKeyboard(false, lang)
+    );
+    return;
+  }
+
+  const product = await getAitoolifyProductById(productId);
+  if (!product || !product.inStock) {
+    clearUserSmmState(userId);
+    await ctx.reply(t(lang, 'no_products_stock'), getMainInlineKeyboard(false, lang));
+    return;
+  }
+
+  const minQty = Number(product.minQty || 10);
+  const maxQty = Number(product.maxQty || 100000);
+  const qty = Math.floor(Number(qtyInput));
+
+  if (!Number.isFinite(qty) || qty < minQty || qty > maxQty) {
+    await ctx.reply(
+      lang === 'km'
+        ? `⚠️ សូមបញ្ចូលចំនួនចន្លោះពី <code>${minQty.toLocaleString()}</code> ដល់ <code>${maxQty.toLocaleString()}</code>។`
+        : (lang === 'zh'
+          ? `⚠️ 请输入介于 <code>${minQty.toLocaleString()}</code> 到 <code>${maxQty.toLocaleString()}</code> 之间的整数数量。`
+          : `⚠️ Please enter a quantity between <code>${minQty.toLocaleString()}</code> and <code>${maxQty.toLocaleString()}</code>.`),
+      { parse_mode: 'HTML' }
+    );
+    return;
+  }
+
+  session.qty = qty;
+  session.step = 'awaiting_confirm';
+  pendingSmmOrderByUser.set(userId, session);
+
+  const totalCost = calculateSmmOrderTotal(product, qty);
+  const wallet = await getWallet(userId);
+  const currentBal = Number(wallet?.balance || 0);
+  const hasEnough = currentBal >= totalCost;
+
+  const text = lang === 'km'
+    ? [
+        `🗳️ <b>បញ្ជាក់ការកម្ម៉ង់ SOCIAL MEDIA</b>`,
+        `━━━━━━━━━━━━━━━━━━━━`,
+        `📦 <b>សេវាកម្ម៖</b> ${product.name}`,
+        `🔗 <b>គោលដៅ៖</b> <code>${session.link}</code>`,
+        `🔢 <b>ចំនួន៖</b> <code>${qty.toLocaleString()}</code>`,
+        `💰 <b>តម្លៃសរុប៖</b> <code>${formatCurrency(totalCost)}</code>`,
+        `💳 <b>សមតុល្យកាបូប៖</b> <code>${formatCurrency(currentBal)}</code>`,
+        `💵 <b>សមតុល្យនៅសល់៖</b> <code>${formatCurrency(Math.max(0, currentBal - totalCost))}</code>`,
+        `━━━━━━━━━━━━━━━━━━━━`,
+        hasEnough
+          ? `✅ <i>ចុច «បញ្ជាក់ និងបង់ប្រាក់» ខាងក្រោមដើម្បីចាប់ផ្តើមដំណើរការ!</i>`
+          : `⚠️ <i>សមតុល្យមិនគ្រប់គ្រាន់ទេ។ សូមបញ្ចូលលុយជាមុនសិន។</i>`,
+      ].join('\n')
+    : (lang === 'zh'
+      ? [
+          `🗳️ <b>确认社交媒体下单</b>`,
+          `━━━━━━━━━━━━━━━━━━━━`,
+          `📦 <b>服务名称：</b> ${product.name}`,
+          `🔗 <b>目标链接：</b> <code>${session.link}</code>`,
+          `🔢 <b>购买数量：</b> <code>${qty.toLocaleString()}</code>`,
+          `💰 <b>应付总额：</b> <code>${formatCurrency(totalCost)}</code>`,
+          `💳 <b>当前余额：</b> <code>${formatCurrency(currentBal)}</code>`,
+          `💵 <b>下单后余额：</b> <code>${formatCurrency(Math.max(0, currentBal - totalCost))}</code>`,
+          `━━━━━━━━━━━━━━━━━━━━`,
+          hasEnough
+            ? `✅ <i>点击下方「确认下单」立即开始执行推广！</i>`
+            : `⚠️ <i>钱包余额不足，请先充值后再继续。</i>`,
+        ].join('\n')
+      : [
+          `🗳️ <b>CONFIRM SOCIAL MEDIA ORDER</b>`,
+          `━━━━━━━━━━━━━━━━━━━━`,
+          `📦 <b>Service:</b> ${product.name}`,
+          `🔗 <b>Target:</b> <code>${session.link}</code>`,
+          `🔢 <b>Quantity:</b> <code>${qty.toLocaleString()}</code>`,
+          `💰 <b>Total Price:</b> <code>${formatCurrency(totalCost)}</code>`,
+          `💳 <b>Your Wallet Balance:</b> <code>${formatCurrency(currentBal)}</code>`,
+          `💵 <b>Balance After Order:</b> <code>${formatCurrency(Math.max(0, currentBal - totalCost))}</code>`,
+          `━━━━━━━━━━━━━━━━━━━━`,
+          hasEnough
+            ? `✅ <i>Tap Confirm below to submit your order immediately!</i>`
+            : `⚠️ <i>Insufficient balance. Please top up your wallet first.</i>`,
+        ].join('\n'));
+
+  const buttons = [];
+  if (hasEnough) {
+    const confirmLabel = lang === 'km'
+      ? `✅ បញ្ជាក់ និងបង់ប្រាក់ (${formatCurrency(totalCost)})`
+      : (lang === 'zh' ? `✅ 确认支付下单 (${formatCurrency(totalCost)})` : `✅ Confirm & Place Order (${formatCurrency(totalCost)})`);
+    buttons.push([Markup.button.callback(confirmLabel, `smm_confirm:${product.id}:${qty}`)]);
+  } else {
+    buttons.push([Markup.button.callback(t(lang, 'btn_topup'), 'topup')]);
+  }
+  buttons.push([Markup.button.callback(t(lang, 'btn_cancel'), `digital_product:${product.id}`)]);
+
+  const keyboard = Markup.inlineKeyboard(buttons);
+  if (ctx.callbackQuery) {
+    try {
+      await ctx.editMessageText(text, { parse_mode: 'HTML', ...keyboard });
+      return;
+    } catch {}
+  }
+  await ctx.reply(text, { parse_mode: 'HTML', ...keyboard });
+}
+
+/**
+ * Step 4 (SMM): Execute SMM Order on VersenAuto API
+ */
+export async function confirmSmmOrder(ctx, productId, qtyInput) {
+  const userId = String(ctx.from?.id);
+  const lang = ctx.from?.id ? await getUserLanguage(ctx.from.id) : 'en';
+
+  if (activePurchasingUsers.has(userId)) {
+    if (ctx.callbackQuery) await ctx.answerCbQuery('Order already processing...', { show_alert: true });
+    return;
+  }
+  activePurchasingUsers.add(userId);
+  const lockTimer = setTimeout(() => activePurchasingUsers.delete(userId), 15000);
+
+  try {
+    if (ctx.callbackQuery) {
+      await ctx.answerCbQuery(lang === 'km' ? 'កំពុងដំណើរការបញ្ជាទិញ...' : (lang === 'zh' ? '正在提交订单...' : 'Submitting order...')).catch(() => {});
+    }
+
+    const session = pendingSmmOrderByUser.get(userId);
+    if (!session || Number(session.productId) !== Number(productId) || !session.link) {
+      await ctx.reply('⚠️ Order session expired. Please try again.', getMainInlineKeyboard(false, lang));
+      return;
+    }
+
+    const link = session.link;
+    clearUserSmmState(userId);
+
+    const product = await getAitoolifyProductById(productId);
+    if (!product || !product.inStock) {
+      await ctx.reply(t(lang, 'no_products_stock'), getMainInlineKeyboard(false, lang));
+      return;
+    }
+
+    const qty = Math.max(Number(product.minQty || 1), Math.floor(Number(qtyInput)));
+    const custPrice = calculateSmmOrderTotal(product, qty);
+    const wallet = await getWallet(userId);
+    const currentBal = Number(wallet?.balance || 0);
+
+    if (currentBal < custPrice) {
+      await ctx.reply(
+        `${t(lang, 'insufficient_balance_title')}\n\n${t(lang, 'insufficient_balance_hint')}`,
+        {
+          parse_mode: 'HTML',
+          ...Markup.inlineKeyboard([
+            [Markup.button.callback(t(lang, 'btn_topup'), 'topup')],
+            [Markup.button.callback(t(lang, 'btn_menu'), 'menu')],
+          ]),
+        }
+      );
+      return;
+    }
+
+    // 1. Deduct balance
+    const updatedWallet = await adjustWallet(userId, -custPrice);
+
+    // 2. Submit SMM order to VersenAuto API
+    const orderRes = await placeAitoolifyOrder({
+      productId: product.id,
+      quantity: qty,
+      smm: { link },
+      resalePrice: custPrice,
+    });
+
+    if (!orderRes.success) {
+      // Immediate refund on supplier failure
+      await adjustWallet(userId, custPrice);
+      const errText = lang === 'km'
+        ? `❌ <b>ការកម្ម៉ង់មិនជោគជ័យ</b>\n\nមូលហេតុ៖ <i>${orderRes.error}</i>\n<i>សមតុល្យរបស់អ្នកមិនត្រូវបានកាត់ទេ (${formatCurrency(currentBal)})។</i>`
+        : (lang === 'zh'
+          ? `❌ <b>下单失败</b>\n\n原因：<i>${orderRes.error}</i>\n<i>您的钱包余额未扣除 (${formatCurrency(currentBal)})。</i>`
+          : `❌ <b>Order Failed</b>\n\nReason: <i>${orderRes.error}</i>\n<i>Your wallet was NOT charged. Balance: ${formatCurrency(currentBal)}</i>`);
+      await ctx.reply(errText, { parse_mode: 'HTML', ...getMainInlineKeyboard(false, lang) });
+      return;
+    }
+
+    // 3. Calculate supplier cost & profit
+    const baseCost = Number(orderRes.amountCharged || (Number(product.price || 0) * qty));
+    const profitAmount = Math.max(0, custPrice - baseCost);
+
+    // 4. Record order in SQLite
+    await recordOrder({
+      userId,
+      username: ctx.from.username || '',
+      firstName: ctx.from.first_name || '',
+      lastName: ctx.from.last_name || '',
+      countryCode: 'SMM',
+      countryName: product.smm?.platform || 'SMM',
+      phoneNumber: orderRes.orderRef || '',
+      price: custPrice.toFixed(2),
+      supplierCost: baseCost.toFixed(4),
+      profit: profitAmount.toFixed(2),
+      newBalance: String(updatedWallet.balance),
+      status: 'completed',
+      productId: product.id,
+      productName: `${product.name} (x${qty})`,
+      deliveryType: 'smm_order',
+      deliveredData: `${link} | Qty: ${qty}`,
+    });
+
+    // 5. Notify Order Channel
+    const smmNotice = [
+      `🗳️ <b>New Social Media Order!</b>`,
+      `━━━━━━━━━━━━━━━━━━━━`,
+      `👤 User: @${ctx.from.username || 'unknown'} (<code>${userId}</code>)`,
+      `📦 Service: <b>${product.name}</b>`,
+      `🔗 Target: <code>${link}</code>`,
+      `🔢 Quantity: <b>${qty.toLocaleString()}</b>`,
+      `🔖 Order Ref: <code>${orderRes.orderRef}</code>`,
+      `💰 Price Charged: <b>${formatCurrency(custPrice)}</b>`,
+      `📉 Supplier Cost: $${baseCost.toFixed(4)}`,
+      `💵 <b>Net Profit: +${formatCurrency(profitAmount)}</b> (Margin: ${config.pricing.smmProfitMarginPercent}%)`,
+    ].join('\n');
+
+    await sendOrderNotification(ctx.telegram, smmNotice);
+
+    // 6. Send receipt to customer
+    const statusBtnLabel = lang === 'km'
+      ? '🔍 ពិនិត្យស្ថានភាពកម្ម៉ង់'
+      : (lang === 'zh' ? '🔍 查询订单进度' : '🔍 Check Order Status');
+
+    const receiptText = lang === 'km'
+      ? [
+          `🎉 <b>ការកម្ម៉ង់ SOCIAL MEDIA ជោគជ័យ!</b>`,
+          `━━━━━━━━━━━━━━━━━━━━`,
+          `📦 <b>សេវាកម្ម៖</b> ${product.name}`,
+          `🔗 <b>គោលដៅ៖</b> <code>${link}</code>`,
+          `🔢 <b>ចំនួន៖</b> <code>${qty.toLocaleString()}</code>`,
+          `🔖 <b>លេខយោង៖</b> <code>${orderRes.orderRef}</code>`,
+          `💰 <b>តម្លៃបានបង់៖</b> <code>${formatCurrency(custPrice)}</code>`,
+          `💵 <b>សមតុល្យនៅសល់៖</b> <code>${formatCurrency(updatedWallet.balance)}</code>`,
+          `━━━━━━━━━━━━━━━━━━━━`,
+          `⚡ <i>ប្រព័ន្ធកំពុងដំណើរការបញ្ចូលជូនដោយស្វ័យប្រវត្តិ!</i>`,
+        ].join('\n')
+      : (lang === 'zh'
+        ? [
+            `🎉 <b>社交媒体订单提交成功！</b>`,
+            `━━━━━━━━━━━━━━━━━━━━`,
+            `📦 <b>服务名称：</b> ${product.name}`,
+            `🔗 <b>目标链接：</b> <code>${link}</code>`,
+            `🔢 <b>下单数量：</b> <code>${qty.toLocaleString()}</code>`,
+            `🔖 <b>订单编号：</b> <code>${orderRes.orderRef}</code>`,
+            `💰 <b>实付金额：</b> <code>${formatCurrency(custPrice)}</code>`,
+            `💵 <b>剩余余额：</b> <code>${formatCurrency(updatedWallet.balance)}</code>`,
+            `━━━━━━━━━━━━━━━━━━━━`,
+            `⚡ <i>系统已开始自动为您处理订单！</i>`,
+          ].join('\n')
+        : [
+            `🎉 <b>SOCIAL MEDIA ORDER SUBMITTED!</b>`,
+            `━━━━━━━━━━━━━━━━━━━━`,
+            `📦 <b>Service:</b> ${product.name}`,
+            `🔗 <b>Target:</b> <code>${link}</code>`,
+            `🔢 <b>Quantity:</b> <code>${qty.toLocaleString()}</code>`,
+            `🔖 <b>Order Ref:</b> <code>${orderRes.orderRef}</code>`,
+            `💰 <b>Amount Paid:</b> <code>${formatCurrency(custPrice)}</code>`,
+            `💵 <b>Remaining Balance:</b> <code>${formatCurrency(updatedWallet.balance)}</code>`,
+            `━━━━━━━━━━━━━━━━━━━━`,
+            `⚡ <i>Your order is now queued and processing automatically!</i>`,
+          ].join('\n'));
+
+    await ctx.reply(receiptText, {
+      parse_mode: 'HTML',
+      ...Markup.inlineKeyboard([
+        [Markup.button.callback(statusBtnLabel, `smm_status:${orderRes.orderRef}`)],
+        [Markup.button.callback(t(lang, 'btn_view_history'), 'my_orders')],
+        [Markup.button.callback(t(lang, 'btn_continue_shopping'), 'digital_categories')],
+        [Markup.button.callback(t(lang, 'btn_menu'), 'menu')],
+      ]),
+    });
+  } finally {
+    clearTimeout(lockTimer);
+    activePurchasingUsers.delete(userId);
+  }
+}
+
+/**
+ * Check Live SMM / Digital Order Status
+ */
+export async function checkSmmOrderStatus(ctx, orderRef) {
+  const lang = ctx.from?.id ? await getUserLanguage(ctx.from.id) : 'en';
+  const res = await getAitoolifyOrder(orderRef);
+  if (!res.success || !res.order) {
+    if (ctx.callbackQuery) {
+      await ctx.answerCbQuery('Status currently unavailable, please check later.', { show_alert: true });
+    }
+    return;
+  }
+
+  const st = res.order.status || 'PROCESSING';
+  const remains = res.order.smm?.remains != null ? ` | Remains: ${res.order.smm.remains}` : '';
+  const msg = lang === 'km'
+    ? `🔖 កម្ម៉ង់ ${orderRef}: ស្ថានភាព ${st}${remains}`
+    : (lang === 'zh' ? `🔖 订单 ${orderRef}: 状态 ${st}${remains}` : `🔖 Order ${orderRef}: Status ${st}${remains}`);
+
+  if (ctx.callbackQuery) {
+    await ctx.answerCbQuery(msg, { show_alert: true });
+  } else {
+    await ctx.reply(msg);
+  }
+}
+
+/**
+ * Handle Digital Product Purchase (AI Accounts & Instant Digital Tools)
  */
 export async function buyDigitalProduct(ctx, productId) {
   const userId = String(ctx.from?.id);
   const lang = ctx.from?.id ? await getUserLanguage(ctx.from.id) : 'en';
+
+  const productCheck = await getAitoolifyProductById(productId);
+  if (productCheck && productCheck.kind === 'SMM') {
+    return startSmmOrder(ctx, productId);
+  }
 
   if (activePurchasingUsers.has(userId)) {
     if (ctx.callbackQuery) await ctx.answerCbQuery('Order already processing, please wait...', { show_alert: true });
@@ -996,135 +1730,163 @@ export async function buyDigitalProduct(ctx, productId) {
       await ctx.answerCbQuery('Processing order...').catch(() => {});
     }
 
-    const product = await getAitoolifyProductById(productId);
-  if (!product || !product.inStock) {
-    await ctx.reply('⚠️ Sorry, this product is currently out of stock. Please check back soon!', getMainInlineKeyboard(false, lang));
-    return;
-  }
+    const product = productCheck;
+    if (!product || !product.inStock) {
+      await ctx.reply(t(lang, 'no_products_stock'), getMainInlineKeyboard(false, lang));
+      return;
+    }
 
-  if (!isAiCustomerAllowed(product.price)) {
-    await ctx.reply('⚠️ This product is currently unavailable.', getMainInlineKeyboard(false, lang));
-    return;
-  }
+    if (!isAiCustomerAllowed(product.price)) {
+      await ctx.reply(t(lang, 'no_products_stock'), getMainInlineKeyboard(false, lang));
+      return;
+    }
 
-  const custPrice = calculateAiCustomerPrice(product.price);
-  const wallet = await getWallet(userId);
-  const currentBal = Number(wallet?.balance || 0);
+    const custPrice = calculateAiCustomerPrice(product.price);
+    const wallet = await getWallet(userId);
+    const currentBal = Number(wallet?.balance || 0);
 
-  if (currentBal < custPrice) {
-    await ctx.reply(
-      `❌ <b>Insufficient Wallet Balance!</b>\n\n` +
-      `Product: <b>${product.name}</b>\n` +
-      `Price: <code>${formatCurrency(custPrice)}</code>\n` +
-      `Your Balance: <code>${formatCurrency(currentBal)}</code>\n\n` +
-      `Please top up your balance to complete this purchase.`,
-      {
-        parse_mode: 'HTML',
-        ...Markup.inlineKeyboard([
-          [Markup.button.callback('💸 Top Up Balance', 'topup')],
-          [Markup.button.callback('🏠 Main Menu', 'menu')],
-        ]),
-      }
-    );
-    return;
-  }
+    if (currentBal < custPrice) {
+      await ctx.reply(
+        `${t(lang, 'insufficient_balance_title')}\n\n` +
+        `📦 <b>${product.name}</b>\n` +
+        `💰 <code>${formatCurrency(custPrice)}</code> | 💳 <code>${formatCurrency(currentBal)}</code>\n\n` +
+        `${t(lang, 'insufficient_balance_hint')}`,
+        {
+          parse_mode: 'HTML',
+          ...Markup.inlineKeyboard([
+            [Markup.button.callback(t(lang, 'btn_topup'), 'topup')],
+            [Markup.button.callback(t(lang, 'btn_menu'), 'menu')],
+          ]),
+        }
+      );
+      return;
+    }
 
-  // 1. Deduct balance from customer wallet
-  const updatedWallet = await adjustWallet(userId, -custPrice);
+    // 1. Deduct balance from customer wallet
+    const updatedWallet = await adjustWallet(userId, -custPrice);
 
-  // 2. Place order with Aitoolify API
-  const orderRes = await placeAitoolifyOrder({ productId: product.id, quantity: 1 });
+    // 2. Place order with VersenAuto API
+    const orderRes = await placeAitoolifyOrder({
+      productId: product.id,
+      quantity: 1,
+      resalePrice: custPrice,
+    });
 
-  if (!orderRes.success) {
-    // Refund customer wallet immediately on supplier error
-    await adjustWallet(userId, custPrice);
+    if (!orderRes.success) {
+      await adjustWallet(userId, custPrice);
 
-    console.error('Aitoolify order failed:', orderRes.error);
-    const friendlyError = lang === 'km'
-      ? `❌ <b>ការបញ្ជាទិញមិនទាន់ជោគជ័យ</b>\n\nផលិតផលនេះទើបតែអស់ពីស្តុក ឬកំពុងអាប់ដេត។\n<i>កាបូបលុយរបស់អ្នកមិនត្រូវបានកាត់នោះទេ។ សមតុល្យរបស់អ្នកនៅដដែល: <b>${formatCurrency(currentBal)}</b>។</i>`
+      console.error('VersenAuto order failed:', orderRes.error);
+      const friendlyError = lang === 'km'
+        ? `❌ <b>ការបញ្ជាទិញមិនទាន់ជោគជ័យ</b>\n\nផលិតផលនេះទើបតែអស់ពីស្តុក ឬកំពុងអាប់ដេត។\n<i>កាបូបលុយរបស់អ្នកមិនត្រូវបានកាត់នោះទេ។ សមតុល្យរបស់អ្នកនៅដដែល: <b>${formatCurrency(currentBal)}</b>។</i>`
+        : (lang === 'zh'
+          ? `❌ <b>购买未成功</b>\n\n该商品刚刚售罄或库存正在更新。\n<i>您的钱包未被扣费。当前余额仍为: <b>${formatCurrency(currentBal)}</b>。</i>`
+          : `❌ <b>Order Could Not Be Completed</b>\n\nThis item is temporarily out of stock or updating.\n<i>Your wallet was NOT charged. Your balance remains: <b>${formatCurrency(currentBal)}</b>.</i>`);
+
+      await ctx.reply(
+        `${friendlyError}\n\n👇 <i>Support: ${config.brand.supportContact || config.brand.support}</i>`,
+        {
+          parse_mode: 'HTML',
+          ...getMainInlineKeyboard(false, lang),
+        }
+      );
+      return;
+    }
+
+    // 3. Format delivered credentials / links
+    const deliveredList = orderRes.delivered || [];
+    const deliveredString = deliveredList.join('\n');
+    const baseCost = Number(product.price || 0);
+    const profitAmount = Math.max(0, custPrice - baseCost);
+
+    // 4. Record order into SQLite database
+    await recordOrder({
+      userId,
+      username: ctx.from.username || '',
+      firstName: ctx.from.first_name || '',
+      lastName: ctx.from.last_name || '',
+      countryCode: 'AI',
+      countryName: product.name,
+      phoneNumber: orderRes.orderRef || '',
+      price: custPrice.toFixed(2),
+      supplierCost: baseCost.toFixed(2),
+      profit: profitAmount.toFixed(2),
+      newBalance: String(updatedWallet.balance),
+      status: 'completed',
+      productId: product.id,
+      productName: product.name,
+      deliveryType: 'digital_product',
+      deliveredData: deliveredString,
+    });
+
+    // 5. Notify Order Channel
+    const digitalOrderNotice = [
+      `🤖 <b>New Digital Product Sold!</b>`,
+      `━━━━━━━━━━━━━━━━━━━━`,
+      `👤 User: @${ctx.from.username || 'unknown'} (<code>${userId}</code>)`,
+      `📦 Product: <b>${product.name}</b>`,
+      `🔖 Order Ref: <code>${orderRes.orderRef}</code>`,
+      `💰 Price Charged: <b>${formatCurrency(custPrice)}</b>`,
+      `📉 Supplier Cost: ${formatCurrency(baseCost)}`,
+      `💵 <b>Net Profit: +${formatCurrency(profitAmount)}</b> (Margin: ${config.pricing.aiProfitMarginPercent}%)`,
+      `━━━━━━━━━━━━━━━━━━━━`,
+      `✅ Delivered automatically!`,
+    ].join('\n');
+
+    await sendOrderNotification(ctx.telegram, digitalOrderNotice);
+
+    // 6. Deliver product credentials to customer
+    const deliveryBlocks = deliveredList.map((item, idx) => {
+      return `🔑 <b>#${idx + 1}:</b>\n<code>${item}</code>`;
+    }).join('\n\n');
+
+    const successText = lang === 'km'
+      ? [
+          `🎉 <b>ការទិញជោគជ័យ & ទទួលបានទំនិញភ្លាមៗ!</b>`,
+          `━━━━━━━━━━━━━━━━━━━━`,
+          `📦 <b>ផលិតផល៖</b> <b>${product.name}</b>`,
+          `🔖 <b>លេខយោង៖</b> <code>${orderRes.orderRef}</code>`,
+          `💰 <b>តម្លៃបានបង់៖</b> <code>${formatCurrency(custPrice)}</code>`,
+          `💵 <b>សមតុល្យនៅសល់៖</b> <code>${formatCurrency(updatedWallet.balance)}</code>`,
+          `━━━━━━━━━━━━━━━━━━━━`,
+          `🎁 <b>ព័ត៌មានគណនីរបស់អ្នក (ចុចដើម្បីចម្លង)៖</b>`,
+          deliveryBlocks || `<code>${deliveredString}</code>`,
+          `━━━━━━━━━━━━━━━━━━━━`,
+          `💬 <i>ជំនួយ៖ ${config.brand.supportContact}</i>`,
+        ].join('\n')
       : (lang === 'zh'
-        ? `❌ <b>购买未成功</b>\n\n该商品刚刚售罄或库存正在更新。\n<i>您的钱包未被扣费。当前余额仍为: <b>${formatCurrency(currentBal)}</b>。</i>`
-        : `❌ <b>Order Could Not Be Completed</b>\n\nThis item is temporarily out of stock or updating.\n<i>Your wallet was NOT charged. Your balance remains: <b>${formatCurrency(currentBal)}</b>.</i>`);
-
-    await ctx.reply(
-      `${friendlyError}\n\n👇 <i>Please choose another product or contact support: ${config.brand.supportContact || config.brand.support}</i>`,
-      {
-        parse_mode: 'HTML',
-        ...getMainInlineKeyboard(false, lang),
-      }
-    );
-    return;
-  }
-
-  // 3. Format delivered credentials / links
-  const deliveredList = orderRes.delivered || [];
-  const deliveredString = deliveredList.join('\n');
-  const baseCost = Number(product.price || 0);
-  const profitAmount = Math.max(0, custPrice - baseCost);
-
-  // 4. Record order into SQLite database
-  await recordOrder({
-    userId,
-    username: ctx.from.username || '',
-    firstName: ctx.from.first_name || '',
-    lastName: ctx.from.last_name || '',
-    countryCode: 'AI',
-    countryName: product.name,
-    phoneNumber: orderRes.orderRef || '',
-    price: custPrice.toFixed(2),
-    supplierCost: baseCost.toFixed(2),
-    profit: profitAmount.toFixed(2),
-    newBalance: String(updatedWallet.balance),
-    status: 'completed',
-    productId: product.id,
-    productName: product.name,
-    deliveryType: 'digital_product',
-    deliveredData: deliveredString,
-  });
-
-  // 5. Notify Order Channel
-  const digitalOrderNotice = [
-    `🤖 <b>New Digital Product Sold!</b>`,
-    `━━━━━━━━━━━━━━━━━━━━`,
-    `👤 User: @${ctx.from.username || 'unknown'} (<code>${userId}</code>)`,
-    `📦 Product: <b>${product.name}</b>`,
-    `🔖 Order Ref: <code>${orderRes.orderRef}</code>`,
-    `💰 Price Charged: <b>${formatCurrency(custPrice)}</b>`,
-    `📉 Supplier Cost: ${formatCurrency(baseCost)}`,
-    `💵 <b>Net Profit: +${formatCurrency(profitAmount)}</b> (Margin: ${config.pricing.profitMarginPercent}%)`,
-    `━━━━━━━━━━━━━━━━━━━━`,
-    `✅ Delivered automatically!`,
-  ].join('\n');
-
-  await sendOrderNotification(ctx.telegram, digitalOrderNotice);
-
-  // 6. Deliver product credentials to customer
-  const deliveryBlocks = deliveredList.map((item, idx) => {
-    return `🔑 <b>Item #${idx + 1}:</b>\n<code>${item}</code> <i>(tap to copy)</i>`;
-  }).join('\n\n');
-
-  const successText = [
-    `🎉 <b>PURCHASE SUCCESSFUL & DELIVERED!</b>`,
-    `━━━━━━━━━━━━━━━━━━━━`,
-    `📦 <b>Product:</b> <b>${product.name}</b>`,
-    `🔖 <b>Order Ref:</b> <code>${orderRes.orderRef}</code>`,
-    `💰 <b>Amount Paid:</b> <code>${formatCurrency(custPrice)}</code>`,
-    `💵 <b>Remaining Balance:</b> <code>${formatCurrency(updatedWallet.balance)}</code>`,
-    `━━━━━━━━━━━━━━━━━━━━`,
-    `🎁 <b>YOUR DELIVERED CONTENT:</b>`,
-    deliveryBlocks || `<code>${deliveredString}</code>`,
-    `━━━━━━━━━━━━━━━━━━━━`,
-    `📌 <b>Instructions & Warranty:</b>`,
-    `• Copy your redeem link or credentials above immediately.`,
-    `• If you need help activating, contact support: ${config.brand.supportContact}`,
-  ].join('\n');
+        ? [
+            `🎉 <b>购买成功并已自动发货！</b>`,
+            `━━━━━━━━━━━━━━━━━━━━`,
+            `📦 <b>商品名称：</b> <b>${product.name}</b>`,
+            `🔖 <b>订单编号：</b> <code>${orderRes.orderRef}</code>`,
+            `💰 <b>实付金额：</b> <code>${formatCurrency(custPrice)}</code>`,
+            `💵 <b>剩余余额：</b> <code>${formatCurrency(updatedWallet.balance)}</code>`,
+            `━━━━━━━━━━━━━━━━━━━━`,
+            `🎁 <b>您的发货内容（点击复制）：</b>`,
+            deliveryBlocks || `<code>${deliveredString}</code>`,
+            `━━━━━━━━━━━━━━━━━━━━`,
+            `💬 <i>客服支持：${config.brand.supportContact}</i>`,
+          ].join('\n')
+        : [
+            `🎉 <b>PURCHASE SUCCESSFUL & DELIVERED!</b>`,
+            `━━━━━━━━━━━━━━━━━━━━`,
+            `📦 <b>Product:</b> <b>${product.name}</b>`,
+            `🔖 <b>Order Ref:</b> <code>${orderRes.orderRef}</code>`,
+            `💰 <b>Amount Paid:</b> <code>${formatCurrency(custPrice)}</code>`,
+            `💵 <b>Remaining Balance:</b> <code>${formatCurrency(updatedWallet.balance)}</code>`,
+            `━━━━━━━━━━━━━━━━━━━━`,
+            `🎁 <b>YOUR DELIVERED CONTENT (tap to copy):</b>`,
+            deliveryBlocks || `<code>${deliveredString}</code>`,
+            `━━━━━━━━━━━━━━━━━━━━`,
+            `📌 <b>Need help?</b> Contact ${config.brand.supportContact}`,
+          ].join('\n'));
 
     await ctx.reply(successText, {
       parse_mode: 'HTML',
       ...Markup.inlineKeyboard([
-        [Markup.button.callback('📜 View in History', 'my_orders')],
-        [Markup.button.callback('🛍️ Continue Shopping', 'digital_categories')],
-        [Markup.button.callback('🏠 Main Menu', 'menu')],
+        [Markup.button.callback(t(lang, 'btn_view_history'), 'my_orders')],
+        [Markup.button.callback(t(lang, 'btn_continue_shopping'), 'digital_categories')],
+        [Markup.button.callback(t(lang, 'btn_menu'), 'menu')],
       ]),
     });
   } finally {

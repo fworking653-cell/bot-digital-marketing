@@ -14,7 +14,17 @@
  */
 
 import { Markup } from 'telegraf';
-import { config, setProfitMargin, setCustomerPriceLimit, setAiProfitMargin, setAiCustomerPriceLimit, setBrandSetting, toggleAutoTopup } from '../config/config.js';
+import {
+  config,
+  setProfitMargin,
+  setCustomerPriceLimit,
+  setAiProfitMargin,
+  setAiCustomerPriceLimit,
+  setSmmProfitMargin,
+  setSmmCustomerPriceLimit,
+  setBrandSetting,
+  toggleAutoTopup,
+} from '../config/config.js';
 import {
   getOrderSummary,
   getFinancialSummary,
@@ -33,9 +43,17 @@ import {
   exportOrdersCsv,
 } from '../db/index.js';
 import { getSupplierBalance } from '../services/tglion.js';
-import { getAitoolifyBalance, getAitoolifyProducts } from '../services/aitoolify.js';
+import { getAitoolifyBalance, getAitoolifyProducts, getAitoolifyFolder } from '../services/aitoolify.js';
 import { isAdminUser } from '../middleware/auth.js';
-import { formatCurrency, getCountryFlag, getCountryShortCode, calculateAiCustomerPrice, isAiCustomerAllowed } from '../utils/formatters.js';
+import {
+  formatCurrency,
+  getCountryFlag,
+  getCountryShortCode,
+  calculateAiCustomerPrice,
+  calculateSmmPricePer1000,
+  formatSmmRate,
+  isAiCustomerAllowed,
+} from '../utils/formatters.js';
 import {
   pendingAdminConfigByUser,
   pendingAdminUserAction,
@@ -52,6 +70,9 @@ import {
   getAdminAiControlKeyboard,
   getAdminAiProfitKeyboard,
   getAdminAiLimitKeyboard,
+  getAdminSmmControlKeyboard,
+  getAdminSmmProfitKeyboard,
+  getAdminSmmLimitKeyboard,
 } from '../keyboards/adminKeyboards.js';
 
 /**
@@ -79,6 +100,9 @@ export async function showAdminDashboard(ctx) {
   const aiLimitText = config.pricing.aiCustomerMaxPrice > 0
     ? formatCurrency(config.pricing.aiCustomerMaxPrice)
     : 'No limit ($0)';
+  const smmLimitText = config.pricing.smmCustomerMaxPrice > 0
+    ? `${formatCurrency(config.pricing.smmCustomerMaxPrice)}/1K`
+    : 'No limit ($0)';
 
   const text = [
     `🎛️ <b>${config.brand.name} — Admin Control Center</b>`,
@@ -91,7 +115,8 @@ export async function showAdminDashboard(ctx) {
     `⏳ <b>Pending Top-ups:</b> <code>${pendingCount}</code>`,
     '────────────────────────',
     `📌 <b>Store Controls & Margins:</b>`,
-    `• <b>🤖 AI Tools Margin:</b> <code>${config.pricing.aiProfitMarginPercent}%</code> (Cap: ${aiLimitText})`,
+    `• <b>🤖 AI Accounts Margin:</b> <code>${config.pricing.aiProfitMarginPercent}%</code> (Cap: ${aiLimitText})`,
+    `• <b>🗳️ Social Media Margin:</b> <code>${config.pricing.smmProfitMarginPercent}%</code> (Max Rate: ${smmLimitText})`,
     `• <b>📱 Telegram Margin:</b> <code>${config.pricing.profitMarginPercent}%</code> (Cap: ${limitText})`,
     `• <b>Auto-Approve:</b> ${config.autoTopupApproval ? '🟢 Enabled' : '🔴 Manual Review'}`,
     `• <b>Bank Info:</b> <code>${config.payment.abaAccountId}</code> (${config.payment.bankAccountName})`,
@@ -105,7 +130,8 @@ export async function showAdminDashboard(ctx) {
     config.pricing.profitMarginPercent,
     config.pricing.customerMaxPrice,
     config.pricing.aiProfitMarginPercent,
-    config.pricing.aiCustomerMaxPrice
+    config.pricing.aiCustomerMaxPrice,
+    config.pricing.smmProfitMarginPercent
   );
 
   if (ctx.callbackQuery) {
@@ -352,12 +378,14 @@ export async function showAdminHelp(ctx) {
     `• <code>/unban &lt;userId&gt;</code> — Restore user access`,
     '',
     `⚙️ <b>Store & Pricing Configuration:</b>`,
-    `• <code>/ai_admin</code> — Open AI Tools & Digital Products control panel`,
-    `• <code>/ai_profit &lt;percent&gt;</code> — Set AI Tools profit margin % (e.g. <code>/ai_profit 50</code>)`,
-    `• <code>/ai_limit &lt;price&gt;</code> — Set AI Tools max price cap (e.g. <code>/ai_limit 15</code>, <code>0</code> for none)`,
-    `• <code>/ai_stock</code> — Browse live AI stock & wholesale costs`,
-    `• <code>/set_markup &lt;percent&gt;</code> — Update TG account profit % (e.g. <code>/set_markup 30</code>)`,
-    `• <code>/set_limit &lt;price&gt;</code> — Set TG account price cap (e.g. <code>/set_limit 1.5</code>, <code>0</code> for none)`,
+    `• <code>/ai_admin</code> — Open AI Accounts control panel`,
+    `• <code>/ai_profit &lt;percent&gt;</code> — Set AI Accounts profit margin %`,
+    `• <code>/ai_limit &lt;price&gt;</code> — Set AI Accounts max price cap`,
+    `• <code>/smm_admin</code> — Open Social Media Services (SMM) control panel`,
+    `• <code>/smm_profit &lt;percent&gt;</code> — Set Social Media profit margin %`,
+    `• <code>/smm_limit &lt;price&gt;</code> — Set Social Media max rate cap ($/1K)`,
+    `• <code>/set_markup &lt;percent&gt;</code> — Update TG account profit %`,
+    `• <code>/set_limit &lt;price&gt;</code> — Set TG account price cap`,
     `• <code>/pending</code> — Review pending deposit receipts`,
     `• <code>/broadcast &lt;message&gt;</code> — Send mass announcement to all users`,
   ].join('\n');
@@ -1274,5 +1302,244 @@ export async function showAiStockInspector(ctx, page = 1) {
     } catch {}
   }
 
+  await ctx.reply(text, { parse_mode: 'HTML', ...keyboard });
+}
+
+/**
+ * ------------------------------------------------------------------
+ * 🗳️ SOCIAL MEDIA SERVICES (SMM) ADMIN CONTROLS
+ * ------------------------------------------------------------------
+ */
+
+/**
+ * Display Social Media Services (SMM) Admin Control Center
+ */
+export async function showSmmAdminControl(ctx) {
+  if (!isAdminUser(ctx)) return;
+  if (ctx.callbackQuery) await ctx.answerCbQuery().catch(() => {});
+  pendingAdminConfigByUser.delete(String(ctx.from.id));
+  pendingAdminUserAction.delete(String(ctx.from.id));
+
+  const [aitoBal, smmRoot] = await Promise.all([
+    getAitoolifyBalance().catch((e) => ({ success: false, balance: 0, currency: 'USDT', error: e.message })),
+    getAitoolifyFolder(46).catch(() => ({ folders: [] })),
+  ]);
+
+  const platforms = smmRoot?.folders || [];
+  const smmMargin = config.pricing.smmProfitMarginPercent;
+  const smmLimit = config.pricing.smmCustomerMaxPrice;
+  const smmLimitText = smmLimit > 0 ? `${formatCurrency(smmLimit)}/1K` : 'No limit ($0)';
+
+  const sampleItems = [
+    { name: 'TG Members (3D Non-Drop)', costPer1k: 0.072 },
+    { name: 'TG Members (45D Non-Drop)', costPer1k: 0.40 },
+    { name: 'TikTok Views (Instant)', costPer1k: 0.011 },
+    { name: 'TikTok Followers (5K/D)', costPer1k: 2.07 },
+    { name: 'Instagram Likes / Views', costPer1k: 0.15 },
+  ];
+
+  const sampleLines = sampleItems.map((item) => {
+    const custPer1k = calculateSmmPricePer1000(item.costPer1k);
+    const profitPer1k = Math.max(0, custPer1k - item.costPer1k);
+    return `• <b>${item.name}:</b> Cost $${item.costPer1k.toFixed(3)}/1K ➜ Sells: <b>${formatSmmRate(custPer1k)}/1K</b> (+$${profitPer1k.toFixed(3)})`;
+  }).join('\n');
+
+  const balVal = Number(aitoBal?.balance || 0);
+  const balWarning = balVal < 1.0 ? ' ⚠️ <i>(Low balance — top up VersenAuto)</i>' : ' 🟢 <i>(Healthy)</i>';
+
+  const text = [
+    `🗳️ <b>SOCIAL MEDIA SERVICES (SMM) — ADMIN CONTROL</b>`,
+    `────────────────────────`,
+    `💰 <b>VersenAuto Balance:</b> <code>$${balVal.toFixed(3)} USDT</code>${balWarning}`,
+    `🌐 <b>Platforms Active:</b> <code>${platforms.length || 14} platforms (TG, TikTok, FB, IG, YT...)</code>`,
+    `────────────────────────`,
+    `⚙️ <b>Active SMM Pricing Rules:</b>`,
+    `📈 <b>SMM Profit Margin:</b> <code>${smmMargin}%</code> (Markup per 1,000)`,
+    `🛡️ <b>Max Rate Cap:</b> <code>${smmLimitText}</code>`,
+    `────────────────────────`,
+    `💡 <b>Live SMM Selling Price Previews (${smmMargin}% profit markup):</b>`,
+    sampleLines,
+    `────────────────────────`,
+    `👇 <i>Choose an action below to adjust SMM margins or inspect platforms:</i>`,
+  ].join('\n');
+
+  const keyboard = getAdminSmmControlKeyboard(smmMargin, smmLimit);
+
+  if (ctx.callbackQuery) {
+    try {
+      await ctx.editMessageText(text, { parse_mode: 'HTML', ...keyboard });
+      return;
+    } catch {}
+  }
+
+  await ctx.reply(text, { parse_mode: 'HTML', ...keyboard });
+}
+
+/**
+ * Display SMM Profit Margin Selection Menu
+ */
+export async function showSmmProfitMenu(ctx) {
+  if (!isAdminUser(ctx)) return;
+  if (ctx.callbackQuery) await ctx.answerCbQuery().catch(() => {});
+  pendingAdminConfigByUser.delete(String(ctx.from.id));
+
+  const current = config.pricing.smmProfitMarginPercent;
+  const text = [
+    `📈 <b>SET SOCIAL MEDIA (SMM) PROFIT MARGIN</b>`,
+    `────────────────────────`,
+    `Current Margin: <b>${current}%</b>`,
+    '',
+    `Choose a preset profit margin % for Telegram, TikTok, Instagram & YouTube services:`,
+    `• <b>50% - 100%:</b> Fast growth & competitive pricing`,
+    `• <b>150% - 300%:</b> High reseller profit on cheap 1K views/members`,
+  ].join('\n');
+
+  const keyboard = getAdminSmmProfitKeyboard(current);
+  if (ctx.callbackQuery) {
+    try {
+      await ctx.editMessageText(text, { parse_mode: 'HTML', ...keyboard });
+      return;
+    } catch {}
+  }
+  await ctx.reply(text, { parse_mode: 'HTML', ...keyboard });
+}
+
+/**
+ * Set SMM Profit Margin (from button or command)
+ */
+export async function setSmmProfit(ctx, value) {
+  if (!isAdminUser(ctx)) return;
+  const updated = await setSmmProfitMargin(Number(value));
+  if (ctx.callbackQuery) {
+    await ctx.answerCbQuery(`Social Media Profit set to ${updated}%!`, { show_alert: true });
+  }
+  return showSmmAdminControl(ctx);
+}
+
+/**
+ * Prompt Admin for Custom SMM Profit Margin %
+ */
+export async function promptCustomSmmProfit(ctx) {
+  if (!isAdminUser(ctx)) return;
+  pendingAdminConfigByUser.set(String(ctx.from.id), {
+    type: 'custom_smm_profit',
+    label: 'Social Media Profit Margin',
+  });
+
+  const promptText = `✏️ <b>Enter Custom Social Media Profit Margin %:</b>\n\n` +
+    `Current: <b>${config.pricing.smmProfitMarginPercent}%</b>\n\n` +
+    `Type any whole percentage number (e.g. <code>80</code>, <code>150</code>, or <code>250</code>):`;
+
+  if (ctx.callbackQuery) await ctx.answerCbQuery().catch(() => {});
+  await ctx.reply(promptText, {
+    parse_mode: 'HTML',
+    ...Markup.inlineKeyboard([[Markup.button.callback('❌ Cancel', 'admin_smm_control')]]),
+  });
+}
+
+/**
+ * Display SMM Max Price Per 1K Limit Menu
+ */
+export async function showSmmLimitMenu(ctx) {
+  if (!isAdminUser(ctx)) return;
+  if (ctx.callbackQuery) await ctx.answerCbQuery().catch(() => {});
+  pendingAdminConfigByUser.delete(String(ctx.from.id));
+
+  const current = config.pricing.smmCustomerMaxPrice;
+  const label = current > 0 ? `${formatCurrency(current)}/1K` : 'No limit ($0)';
+
+  const text = [
+    `⚙️ <b>SET SOCIAL MEDIA MAX RATE CAP ($/1K)</b>`,
+    `────────────────────────`,
+    `Current Cap: <b>${label}</b>`,
+    '',
+    `Services whose price per 1,000 exceeds this cap will be hidden from customers:`,
+  ].join('\n');
+
+  const keyboard = getAdminSmmLimitKeyboard(current);
+  if (ctx.callbackQuery) {
+    try {
+      await ctx.editMessageText(text, { parse_mode: 'HTML', ...keyboard });
+      return;
+    } catch {}
+  }
+  await ctx.reply(text, { parse_mode: 'HTML', ...keyboard });
+}
+
+/**
+ * Set SMM Price Cap
+ */
+export async function setSmmLimit(ctx, value) {
+  if (!isAdminUser(ctx)) return;
+  const updated = await setSmmCustomerPriceLimit(Number(value));
+  const label = updated > 0 ? `${formatCurrency(updated)}/1K` : 'No limit';
+  if (ctx.callbackQuery) {
+    await ctx.answerCbQuery(`SMM Max Rate Cap set to: ${label}!`, { show_alert: true });
+  }
+  return showSmmAdminControl(ctx);
+}
+
+/**
+ * Prompt Admin for Custom SMM Max Rate Cap ($/1K)
+ */
+export async function promptCustomSmmLimit(ctx) {
+  if (!isAdminUser(ctx)) return;
+  pendingAdminConfigByUser.set(String(ctx.from.id), {
+    type: 'custom_smm_limit',
+    label: 'Social Media Max Rate ($/1K)',
+  });
+
+  const promptText = `✏️ <b>Enter Custom SMM Max Rate ($/1K):</b>\n\n` +
+    `Current: <b>${config.pricing.smmCustomerMaxPrice > 0 ? formatCurrency(config.pricing.smmCustomerMaxPrice) + '/1K' : 'No limit'}</b>\n\n` +
+    `Type any dollar amount (e.g. <code>5</code>, <code>15</code>, or <code>0</code> for no limit):`;
+
+  if (ctx.callbackQuery) await ctx.answerCbQuery().catch(() => {});
+  await ctx.reply(promptText, {
+    parse_mode: 'HTML',
+    ...Markup.inlineKeyboard([[Markup.button.callback('❌ Cancel', 'admin_smm_control')]]),
+  });
+}
+
+/**
+ * Inspect SMM Platforms & Subcategories Overview
+ */
+export async function showSmmStockInspector(ctx) {
+  if (!isAdminUser(ctx)) return;
+  if (ctx.callbackQuery) await ctx.answerCbQuery().catch(() => {});
+
+  const smmRoot = await getAitoolifyFolder(46).catch(() => ({ folders: [] }));
+  const platforms = smmRoot?.folders || [];
+
+  const lines = platforms.map((f, idx) => {
+    return `${idx + 1}. ${f.emoji} <b>${f.cleanName}</b> — <code>${f.count || 0} subcategories</code>`;
+  }).join('\n');
+
+  const text = [
+    `🗳️ <b>SOCIAL MEDIA PLATFORMS OVERVIEW</b>`,
+    `────────────────────────`,
+    `SMM Markup: <b>${config.pricing.smmProfitMarginPercent}%</b>`,
+    `────────────────────────`,
+    lines || '<i>No platforms loaded yet. Tap Sync Cache.</i>',
+    `────────────────────────`,
+    `💡 <i>Tap "Sync SMM & AI Cache" anytime to pull new services from supplier.</i>`,
+  ].join('\n');
+
+  const keyboard = Markup.inlineKeyboard([
+    [
+      Markup.button.callback('📈 Change SMM Profit %', 'admin_smm_profit_menu'),
+      Markup.button.callback('🔄 Sync Cache', 'admin_sync_cache'),
+    ],
+    [
+      Markup.button.callback('⬅️ Back to SMM Controls', 'admin_smm_control'),
+      Markup.button.callback('🏠 Admin Dashboard', 'admin_dashboard'),
+    ],
+  ]);
+
+  if (ctx.callbackQuery) {
+    try {
+      await ctx.editMessageText(text, { parse_mode: 'HTML', ...keyboard });
+      return;
+    } catch {}
+  }
   await ctx.reply(text, { parse_mode: 'HTML', ...keyboard });
 }

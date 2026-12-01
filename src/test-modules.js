@@ -370,6 +370,59 @@ async function runTests() {
 
   console.log(' -> Order Channel Routing & Manual Custom Amount Top-Up OK');
 
+  // 11. Test Social Media Services (SMM) Pricing, Full-Width Folders, Admin Controls & EN/KM/ZH
+  console.log('11. Testing Social Media Services (SMM), Button Layout & Admin Controls:');
+  const { setSmmProfitMargin, setSmmCustomerPriceLimit } = await import('../src/config/config.js');
+  const {
+    calculateSmmPricePer1000,
+    calculateSmmOrderTotal,
+    formatSmmRate,
+    isSmmCustomerAllowed,
+  } = await import('../src/utils/formatters.js');
+  const { getAdminSmmControlKeyboard, getAdminSmmProfitKeyboard } = await import('../src/keyboards/adminKeyboards.js');
+  const { showDigitalFolder } = await import('../src/handlers/catalog.js');
+
+  const oldSmmMargin = config.pricing.smmProfitMarginPercent;
+  const oldSmmLimit = config.pricing.smmCustomerMaxPrice;
+
+  await setSmmProfitMargin(100, false);
+  const sampleSmmProd = {
+    id: 2422,
+    kind: 'SMM',
+    price: 0.0004,
+    smm: { price_per_1000: '0.400000' },
+  };
+  const smmPer1k = calculateSmmPricePer1000(sampleSmmProd);
+  console.assert(smmPer1k === 0.8, `SMM price per 1K calculated: ${smmPer1k} (expected 0.8)`);
+  const smmTotal100 = calculateSmmOrderTotal(sampleSmmProd, 100);
+  console.assert(smmTotal100 === 0.08, `SMM order total for 100 qty: ${smmTotal100} (expected 0.08, NOT $0.00)`);
+  console.assert(formatSmmRate(0.022) === '$0.022', `Tiny SMM rate keeps 3 decimals: ${formatSmmRate(0.022)}`);
+
+  await setSmmCustomerPriceLimit(1.0, false);
+  console.assert(isSmmCustomerAllowed(sampleSmmProd) === true, '$0.80/1K allowed under $1/1K cap');
+  console.assert(isSmmCustomerAllowed(0.8) === false, '$1.60/1K blocked above $1/1K cap');
+
+  const smmCtrlKbd = getAdminSmmControlKeyboard(100, 1.0);
+  console.assert(smmCtrlKbd.reply_markup.inline_keyboard.length >= 3, 'SMM Control keyboard created');
+  const smmProfitKbd = getAdminSmmProfitKeyboard(100);
+  console.assert(smmProfitKbd.reply_markup.inline_keyboard.some((r) => r.some((b) => b.text === '✅ 100%')), 'SMM profit keyboard marks ✅ 100%');
+
+  // Verify Telegram SMM Folder (49) uses full-width 1-column readable labels without "::" or "• 0"
+  let renderedButtons = [];
+  await showDigitalFolder({
+    from: { id: testPhotoUser },
+    callbackQuery: null,
+    reply: async (_txt, extra) => {
+      renderedButtons = extra.reply_markup.inline_keyboard;
+    },
+  }, 49, 1);
+  console.assert(renderedButtons.length > 0 && renderedButtons[0].length === 1, 'Telegram SMM subfolders render in 1 full-width column so text is never clipped!');
+  console.assert(!renderedButtons[0][0].text.includes('• 0'), `Subfolder button hides zero count: ${renderedButtons[0][0].text}`);
+
+  await setSmmProfitMargin(oldSmmMargin, false);
+  await setSmmCustomerPriceLimit(oldSmmLimit, false);
+  console.log(' -> Social Media Services (SMM), Full-Width Layout & Admin Controls OK');
+
   console.log('\nAll module & profit tests passed successfully! ✅');
 }
 

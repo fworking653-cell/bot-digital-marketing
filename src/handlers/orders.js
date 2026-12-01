@@ -65,14 +65,29 @@ export async function showOrders(ctx) {
   const orderLines = orders.map((order, idx) => {
     const numIcon = numberEmojis[idx] || `${idx + 1}️⃣`;
     const price = order.price ? formatCurrency(order.price) : '$0.00';
-    const status = order.status === 'paid_and_ready' || order.status === 'active' || order.status === 'completed' ? '🟢 Ready / Delivered' : '⏳ Active';
+    const statusLabel = lang === 'km'
+      ? (order.status === 'paid_and_ready' || order.status === 'active' || order.status === 'completed' ? '🟢 បានផ្ញើរួចរាល់' : '⏳ កំពុងដំណើរការ')
+      : (lang === 'zh'
+        ? (order.status === 'paid_and_ready' || order.status === 'active' || order.status === 'completed' ? '🟢 已完成交付' : '⏳ 处理中')
+        : (order.status === 'paid_and_ready' || order.status === 'active' || order.status === 'completed' ? '🟢 Ready / Delivered' : '⏳ Processing'));
+    const priceWord = lang === 'km' ? 'តម្លៃ' : (lang === 'zh' ? '价格' : 'Price');
+    const statusWord = lang === 'km' ? 'ស្ថានភាព' : (lang === 'zh' ? '状态' : 'Status');
+    const dateWord = lang === 'km' ? 'កាលបរិច្ឆេទ' : (lang === 'zh' ? '日期' : 'Date');
     const formattedDate = order.created_at ? order.created_at.replace('T', ' ').slice(0, 16) : 'Recent';
+
+    if (order.delivery_type === 'smm_order') {
+      return `${numIcon} 🗳️ <b>${order.product_name}</b>\n` +
+             `   🔖 <b>Ref:</b> <code>${order.phone_number || 'N/A'}</code>\n` +
+             (order.delivered_data ? `   🔗 <code>${order.delivered_data}</code>\n` : '') +
+             `   💰 <b>${priceWord}:</b> <code>${price}</code> | <b>${statusWord}:</b> ${statusLabel}\n` +
+             `   📅 <b>${dateWord}:</b> <code>${formattedDate}</code>`;
+    }
 
     if (order.delivery_type === 'digital_product' || order.product_name) {
       return `${numIcon} 💎 <b>${order.product_name}</b>\n` +
-             (order.delivered_data ? `   🔑 <code>${order.delivered_data}</code> <i>(tap to copy)</i>\n` : '') +
-             `   💰 <b>Price:</b> <code>${price}</code> | <b>Status:</b> ${status}\n` +
-             `   📅 <b>Date:</b> <code>${formattedDate}</code>`;
+             (order.delivered_data ? `   🔑 <code>${order.delivered_data}</code>\n` : '') +
+             `   💰 <b>${priceWord}:</b> <code>${price}</code> | <b>${statusWord}:</b> ${statusLabel}\n` +
+             `   📅 <b>${dateWord}:</b> <code>${formattedDate}</code>`;
     }
 
     const shortCode = getCountryShortCode(order.country_code, order.country_name);
@@ -80,9 +95,9 @@ export async function showOrders(ctx) {
     const num = order.phone_number || 'N/A';
 
     return `${numIcon} ${flag} <b>${shortCode} Telegram Account</b>\n` +
-           `   📱 <code>${num}</code> <i>(tap to copy)</i>\n` +
-           `   💰 <b>Price:</b> <code>${price}</code> | <b>Status:</b> ${status}\n` +
-           `   📅 <b>Date:</b> <code>${formattedDate}</code>`;
+           `   📱 <code>${num}</code>\n` +
+           `   💰 <b>${priceWord}:</b> <code>${price}</code> | <b>${statusWord}:</b> ${statusLabel}\n` +
+           `   📅 <b>${dateWord}:</b> <code>${formattedDate}</code>`;
   });
 
   const headerTitle = lang === 'km'

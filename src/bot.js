@@ -16,6 +16,10 @@ import {
   showDigitalProducts,
   showDigitalProductDetails,
   buyDigitalProduct,
+  startSmmOrder,
+  showSmmOrderPreview,
+  confirmSmmOrder,
+  checkSmmOrderStatus,
 } from './handlers/catalog.js';
 import { fetchSmsCode } from './handlers/sms.js';
 import { showWallet, showTopUp, promptCustomTopUpAmount, selectDepositMethod, showDepositInstructions, showPaymentInstructions, handleDepositPaid } from './handlers/wallet.js';
@@ -32,6 +36,14 @@ import {
   setAiLimit,
   promptCustomAiLimit,
   showAiStockInspector,
+  showSmmAdminControl,
+  showSmmProfitMenu,
+  setSmmProfit,
+  promptCustomSmmProfit,
+  showSmmLimitMenu,
+  setSmmLimit,
+  promptCustomSmmLimit,
+  showSmmStockInspector,
   toggleAutoTopupAction,
   promptCustomProfit,
   promptCustomLimit,
@@ -245,6 +257,25 @@ bot.command(['ai_limit', 'set_ai_limit'], async (ctx) => {
 
 bot.command(['ai_stock', 'aistocks'], (ctx) => showAiStockInspector(ctx, 1));
 
+bot.command(['smm_admin', 'smm', 'social_admin'], showSmmAdminControl);
+bot.command(['smm_profit', 'set_smm_profit'], async (ctx) => {
+  if (!isAdminUser(ctx)) return;
+  const val = ctx.message.text.split(/\s+/)[1];
+  if (!val) {
+    return showSmmProfitMenu(ctx);
+  }
+  await setSmmProfit(ctx, val);
+});
+bot.command(['smm_limit', 'set_smm_limit'], async (ctx) => {
+  if (!isAdminUser(ctx)) return;
+  const val = ctx.message.text.split(/\s+/)[1];
+  if (!val) {
+    return showSmmLimitMenu(ctx);
+  }
+  await setSmmLimit(ctx, val);
+});
+bot.command(['smm_stock', 'smmstocks'], (ctx) => showSmmStockInspector(ctx));
+
 // 4. Action / Callback Query Handlers (User & Store)
 bot.action('menu', showMainMenu);
 bot.action(['store_categories', 'categories'], showStoreCategories);
@@ -254,6 +285,10 @@ bot.action('find_service_number', promptFindServiceNumber);
 bot.action(/^digital_category:(.+):(\d+)$/, (ctx) => showDigitalProducts(ctx, ctx.match[1], Number(ctx.match[2])));
 bot.action(/^digital_product:(\d+)$/, (ctx) => showDigitalProductDetails(ctx, ctx.match[1]));
 bot.action(/^buy_digital:(\d+)$/, (ctx) => buyDigitalProduct(ctx, ctx.match[1]));
+bot.action(/^smm_order_start:(\d+)$/, (ctx) => startSmmOrder(ctx, ctx.match[1]));
+bot.action(/^smm_qty:(\d+):(\d+)$/, (ctx) => showSmmOrderPreview(ctx, ctx.match[1], ctx.match[2]));
+bot.action(/^smm_confirm:(\d+):(\d+)$/, (ctx) => confirmSmmOrder(ctx, ctx.match[1], ctx.match[2]));
+bot.action(/^smm_status:(.+)$/, (ctx) => checkSmmOrderStatus(ctx, ctx.match[1]));
 bot.action('countries', (ctx) => showCountries(ctx, 1));
 bot.action(/^countries_page:(\d+)$/, (ctx) => showCountries(ctx, Number(ctx.match[1])));
 bot.action(/^country:(.+)$/, (ctx) => buyCountry(ctx, ctx.match[1]));
@@ -290,6 +325,14 @@ bot.action(/^admin_ai_limit:(.+)$/, (ctx) => setAiLimit(ctx, ctx.match[1]));
 bot.action('admin_custom_ai_limit_prompt', promptCustomAiLimit);
 bot.action('admin_ai_stock_view', (ctx) => showAiStockInspector(ctx, 1));
 bot.action(/^admin_ai_stock_page:(\d+)$/, (ctx) => showAiStockInspector(ctx, Number(ctx.match[1])));
+bot.action('admin_smm_control', showSmmAdminControl);
+bot.action('admin_smm_profit_menu', showSmmProfitMenu);
+bot.action(/^admin_smm_profit:(\d+(?:\.\d+)?)$/, (ctx) => setSmmProfit(ctx, ctx.match[1]));
+bot.action('admin_custom_smm_profit_prompt', promptCustomSmmProfit);
+bot.action('admin_smm_limit_menu', showSmmLimitMenu);
+bot.action(/^admin_smm_limit:(.+)$/, (ctx) => setSmmLimit(ctx, ctx.match[1]));
+bot.action('admin_custom_smm_limit_prompt', promptCustomSmmLimit);
+bot.action('admin_smm_stock_view', (ctx) => showSmmStockInspector(ctx));
 bot.action('admin_profit_report', showProfitReport);
 bot.action('admin_pending_requests', showPendingRequests);
 bot.action(/^admin_view_topup:(\d+)$/, (ctx) => showSingleTopUp(ctx, ctx.match[1]));

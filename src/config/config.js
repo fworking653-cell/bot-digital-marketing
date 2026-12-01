@@ -77,6 +77,8 @@ export const config = {
     profitMarginPercent: Number(process.env.PROFIT_MARGIN_PERCENT || 30),
     aiProfitMarginPercent: Number(process.env.AI_PROFIT_MARGIN_PERCENT || 50),
     aiCustomerMaxPrice: Number(process.env.AI_CUSTOMER_MAX_PRICE || 0),
+    smmProfitMarginPercent: Number(process.env.SMM_PROFIT_MARGIN_PERCENT ?? process.env.AI_PROFIT_MARGIN_PERCENT ?? 100),
+    smmCustomerMaxPrice: Number(process.env.SMM_CUSTOMER_MAX_PRICE || 0),
   },
 
   // Pre-configured pricing tiers & packages
@@ -208,6 +210,40 @@ export async function setAiCustomerPriceLimit(value, persist = true) {
   return config.pricing.aiCustomerMaxPrice;
 }
 
+export async function setSmmProfitMargin(value, persist = true) {
+  const parsed = Number(value);
+  if (Number.isFinite(parsed)) {
+    config.pricing.smmProfitMarginPercent = Math.min(Math.max(parsed, 0), 1000);
+    if (persist) {
+      try {
+        const { setSystemSetting } = await import('../db/index.js');
+        await setSystemSetting('smm_profit_margin', config.pricing.smmProfitMarginPercent);
+        updateEnvVariable('SMM_PROFIT_MARGIN_PERCENT', String(config.pricing.smmProfitMarginPercent));
+      } catch (e) {
+        console.error('Failed to persist smm profit margin:', e.message);
+      }
+    }
+  }
+  return config.pricing.smmProfitMarginPercent;
+}
+
+export async function setSmmCustomerPriceLimit(value, persist = true) {
+  const parsed = Number(value);
+  if (Number.isFinite(parsed)) {
+    config.pricing.smmCustomerMaxPrice = Math.max(0, parsed);
+    if (persist) {
+      try {
+        const { setSystemSetting } = await import('../db/index.js');
+        await setSystemSetting('smm_price_limit', config.pricing.smmCustomerMaxPrice);
+        updateEnvVariable('SMM_CUSTOMER_MAX_PRICE', String(config.pricing.smmCustomerMaxPrice));
+      } catch (e) {
+        console.error('Failed to persist smm price limit:', e.message);
+      }
+    }
+  }
+  return config.pricing.smmCustomerMaxPrice;
+}
+
 export async function toggleAutoTopup(persist = true) {
   config.autoTopupApproval = !config.autoTopupApproval;
   if (persist) {
@@ -292,6 +328,10 @@ export function applyPersistedSettings(settingsList = []) {
       config.pricing.aiProfitMarginPercent = Number(item.value);
     } else if (item.key === 'ai_price_limit') {
       config.pricing.aiCustomerMaxPrice = Number(item.value);
+    } else if (item.key === 'smm_profit_margin') {
+      config.pricing.smmProfitMarginPercent = Number(item.value);
+    } else if (item.key === 'smm_price_limit') {
+      config.pricing.smmCustomerMaxPrice = Number(item.value);
     } else if (item.key === 'auto_topup_approval') {
       config.autoTopupApproval = item.value === 'true' || item.value === '1';
     } else {

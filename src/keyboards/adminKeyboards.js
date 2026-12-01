@@ -27,7 +27,8 @@ export function getAdminDashboardKeyboard(
   currentProfit = config.pricing.profitMarginPercent,
   currentLimit = config.pricing.customerMaxPrice,
   currentAiProfit = config.pricing.aiProfitMarginPercent,
-  currentAiLimit = config.pricing.aiCustomerMaxPrice
+  currentAiLimit = config.pricing.aiCustomerMaxPrice,
+  currentSmmProfit = config.pricing.smmProfitMarginPercent
 ) {
   const pendingLabel = pendingCount > 0 ? `⏳ Pending Top-ups (${pendingCount})` : '⏳ Pending Top-ups (0)';
   const autoLabel = autoApprove ? '⚡ Auto-Approve: 🟢 ON' : '⚡ Auto-Approve: 🔴 OFF';
@@ -35,7 +36,8 @@ export function getAdminDashboardKeyboard(
 
   return Markup.inlineKeyboard([
     [
-      Markup.button.callback(`🤖 AI Tools Control (📈 ${currentAiProfit}%)`, 'admin_ai_control'),
+      Markup.button.callback(`🤖 AI Accounts (${currentAiProfit}%)`, 'admin_ai_control'),
+      Markup.button.callback(`🗳️ Social Media (${currentSmmProfit}%)`, 'admin_smm_control'),
     ],
     [
       Markup.button.callback(`📈 TG Profit: ${currentProfit}%`, 'admin_profit_menu'),
@@ -388,6 +390,110 @@ export function getAdminAiLimitKeyboard(currentLimit = config.pricing.aiCustomer
     ],
     [
       Markup.button.callback('⬅️ Back to AI Controls', 'admin_ai_control'),
+      Markup.button.callback('🏠 Admin Dashboard', 'admin_dashboard'),
+    ],
+  ]);
+}
+
+/**
+ * Social Media Services (SMM) Main Admin Control Keyboard
+ */
+export function getAdminSmmControlKeyboard(
+  smmMargin = config.pricing.smmProfitMarginPercent,
+  smmLimit = config.pricing.smmCustomerMaxPrice
+) {
+  const limitLabel = smmLimit > 0 ? `${formatCurrency(smmLimit)}/1K` : 'No limit ($0)';
+
+  return Markup.inlineKeyboard([
+    [
+      Markup.button.callback(`📈 SMM Profit (${smmMargin}%)`, 'admin_smm_profit_menu'),
+      Markup.button.callback(`⚙️ Max Rate (${limitLabel})`, 'admin_smm_limit_menu'),
+    ],
+    [
+      Markup.button.callback('🔄 Sync SMM & AI Cache', 'admin_sync_cache'),
+      Markup.button.callback('⚡ Supplier Balance', 'admin_api_balance'),
+    ],
+    [
+      Markup.button.callback('🗳️ View SMM Platforms & Costs', 'admin_smm_stock_view'),
+    ],
+    [
+      Markup.button.callback('⬅️ Back to Admin Dashboard', 'admin_dashboard'),
+      Markup.button.callback('🏠 Store Menu', 'menu'),
+    ],
+  ]);
+}
+
+/**
+ * Social Media Services (SMM) Profit Margin Selection Keyboard
+ */
+export function getAdminSmmProfitKeyboard(currentMargin = config.pricing.smmProfitMarginPercent) {
+  const activeMargin = Number(currentMargin);
+
+  const formatProfitBtn = (percent) => {
+    const isSelected = activeMargin === percent;
+    return Markup.button.callback(
+      isSelected ? `✅ ${percent}%` : `${percent}%`,
+      `admin_smm_profit:${percent}`
+    );
+  };
+
+  const presets = [30, 50, 75, 100, 150, 200, 300, 500];
+  const isCustomActive = !presets.includes(activeMargin) && activeMargin > 0;
+  const customLabel = isCustomActive ? `✅ Custom: ${activeMargin}% (Tap to edit)` : '✏️ Type Custom SMM Profit %';
+
+  return Markup.inlineKeyboard([
+    [
+      formatProfitBtn(30),
+      formatProfitBtn(50),
+      formatProfitBtn(75),
+      formatProfitBtn(100),
+    ],
+    [
+      formatProfitBtn(150),
+      formatProfitBtn(200),
+      formatProfitBtn(300),
+      formatProfitBtn(500),
+    ],
+    [
+      Markup.button.callback(customLabel, 'admin_custom_smm_profit_prompt'),
+    ],
+    [
+      Markup.button.callback('⬅️ Back to SMM Controls', 'admin_smm_control'),
+      Markup.button.callback('🏠 Admin Dashboard', 'admin_dashboard'),
+    ],
+  ]);
+}
+
+/**
+ * Social Media Services (SMM) Max Price Per 1K Limit Keyboard
+ */
+export function getAdminSmmLimitKeyboard(currentLimit = config.pricing.smmCustomerMaxPrice) {
+  const activeLimit = Number(currentLimit);
+
+  const formatLimitBtn = (val, label) => {
+    const isSelected = Math.abs(activeLimit - val) < 0.001;
+    return Markup.button.callback(
+      isSelected ? `✅ ${label}` : label,
+      `admin_smm_limit:${val}`
+    );
+  };
+
+  return Markup.inlineKeyboard([
+    [
+      formatLimitBtn(0, 'No limit ($0)'),
+      formatLimitBtn(1, 'Max $1/1K'),
+      formatLimitBtn(3, 'Max $3/1K'),
+    ],
+    [
+      formatLimitBtn(5, 'Max $5/1K'),
+      formatLimitBtn(10, 'Max $10/1K'),
+      formatLimitBtn(25, 'Max $25/1K'),
+    ],
+    [
+      Markup.button.callback('✏️ Type Custom Max Rate ($/1K)', 'admin_custom_smm_limit_prompt'),
+    ],
+    [
+      Markup.button.callback('⬅️ Back to SMM Controls', 'admin_smm_control'),
       Markup.button.callback('🏠 Admin Dashboard', 'admin_dashboard'),
     ],
   ]);

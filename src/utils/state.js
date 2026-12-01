@@ -9,6 +9,14 @@ export const pendingDepositByUser = new Map();
 export const pendingAdminConfigByUser = new Map();
 export const pendingAdminUserAction = new Map();
 export const pendingServiceSearchByUser = new Map();
+export const pendingSmmOrderByUser = new Map();
+
+/**
+ * Clear user temporary SMM order state
+ */
+export function clearUserSmmState(userId) {
+  pendingSmmOrderByUser.delete(String(userId));
+}
 
 /**
  * Clear user temporary purchase/cart state

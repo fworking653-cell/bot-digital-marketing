@@ -138,18 +138,32 @@ export function getFolderEmojiAndName(folder) {
   else if (/group|channel/.test(lower)) emoji = '👥';
   else if (/premium|stars/.test(lower)) emoji = '⭐';
   else if (/energy/.test(lower)) emoji = '⚡';
+  else if (/new\s*service/.test(lower)) emoji = '🆕';
+  else if (/ads|click|traffic/.test(lower)) emoji = '🖱️';
+  else if (/bot\s*start|start/.test(lower)) emoji = '🤖';
+  else if (/views|watch|live\s*stream|concurrent/.test(lower)) emoji = '👁️';
+  else if (/members|subscribers|followers|fake\s*member/.test(lower)) emoji = '👥';
+  else if (/likes|reactions|hearts/.test(lower)) emoji = '❤️';
+  else if (/comment|reply/.test(lower)) emoji = '💬';
+  else if (/share|repost|retweet/.test(lower)) emoji = '🔁';
+  else if (/play|listen/.test(lower)) emoji = '🎵';
+  else if (/friend/.test(lower)) emoji = '🤝';
+  else if (/boost|vote|poll|story/.test(lower)) emoji = '⚡';
   else if (/social media/.test(lower)) emoji = '🗳️';
   else if (/ai account/.test(lower)) emoji = '🧠';
-  else if (/views/.test(lower)) emoji = '👁️';
-  else if (/members|subscribers|followers/.test(lower)) emoji = '👥';
-  else if (/likes|reactions|hearts/.test(lower)) emoji = '❤️';
   else if (!emoji) emoji = '📦';
 
   let cleanName = rawName;
   if (/^ai accounts$/i.test(rawName)) {
     cleanName = 'AI Accounts';
   } else {
-    cleanName = rawName.replace(/\s*accounts\s*/gi, '').trim();
+    cleanName = rawName
+      .replace(/\s*accounts\s*/gi, ' ')
+      .replace(/\(\s+/g, '(')
+      .replace(/\s+\)/g, ')')
+      .replace(/(\w)\(/g, '$1 (')
+      .replace(/\s{2,}/g, ' ')
+      .trim();
   }
   if (!cleanName) cleanName = rawName;
   if (lower === 'other') cleanName = 'Other Tools';
@@ -204,6 +218,30 @@ export async function warmFolderCounts() {
 // Initial count pre-warm
 warmFolderCounts().catch(() => {});
 
+function mapProductRecord(p, fallbackFolderId = 0) {
+  const kind = p.kind || 'RESALE';
+  const stock = p.in_stock != null ? p.in_stock : (kind === 'SMM' ? 9999 : 99);
+  const isAvailable = kind === 'SMM'
+    ? (p.smm ? p.smm.available !== false : true)
+    : (p.in_stock != null ? p.in_stock > 0 : (p.resale ? p.resale.available !== false : true));
+
+  return {
+    id: p.id,
+    folderId: p.folder_id || fallbackFolderId,
+    name: p.name,
+    description: p.description || '',
+    price: Number(p.price || 0),
+    stock,
+    inStock: isAvailable,
+    category: categorizeProduct(p),
+    kind,
+    minQty: p.min_qty || 1,
+    maxQty: p.max_qty || (kind === 'SMM' ? 1000000 : 100),
+    smm: p.smm || null,
+    type: kind || 'Digital',
+  };
+}
+
 /**
  * Fetch a folder from VersenAuto API with subfolders, products, and counts.
  * Prioritizes live API with 5-minute memory caching and instant disk cache fallback.
@@ -239,25 +277,7 @@ export async function getAitoolifyFolder(folderId = null, forceRefresh = false) 
         };
       });
 
-      const productsEnriched = (raw.products || []).map((p) => {
-        const stock = p.in_stock != null ? p.in_stock : 99;
-        const isAvailable = p.in_stock != null ? p.in_stock > 0 : (p.resale ? p.resale.available !== false : true);
-        return {
-          id: p.id,
-          folderId: p.folder_id || fId,
-          name: p.name,
-          description: p.description || '',
-          price: Number(p.price || 0),
-          stock,
-          inStock: isAvailable,
-          category: categorizeProduct(p),
-          kind: p.kind || 'RESALE',
-          minQty: p.min_qty || 1,
-          maxQty: p.max_qty || 100,
-          smm: p.smm || null,
-          type: p.kind || 'Digital',
-        };
-      });
+      const productsEnriched = (raw.products || []).map((p) => mapProductRecord(p, fId));
 
       const result = {
         id: fId,
@@ -303,25 +323,7 @@ export async function getAitoolifyFolder(folderId = null, forceRefresh = false) 
       };
     });
 
-    const productsEnriched = (diskData.products || []).map((p) => {
-      const stock = p.in_stock != null ? p.in_stock : 99;
-      const isAvailable = p.in_stock != null ? p.in_stock > 0 : (p.resale ? p.resale.available !== false : true);
-      return {
-        id: p.id,
-        folderId: p.folder_id || fId,
-        name: p.name,
-        description: p.description || '',
-        price: Number(p.price || 0),
-        stock,
-        inStock: isAvailable,
-        category: categorizeProduct(p),
-        kind: p.kind || 'RESALE',
-        minQty: p.min_qty || 1,
-        maxQty: p.max_qty || 100,
-        smm: p.smm || null,
-        type: p.kind || 'Digital',
-      };
-    });
+    const productsEnriched = (diskData.products || []).map((p) => mapProductRecord(p, fId));
 
     const result = {
       id: fId,
@@ -625,40 +627,74 @@ export async function getAitoolifyProducts(forceRefresh = false) {
 }
 
 /**
- * Get a single product by ID
+ * Get a single product by ID (checks live API when not in cache or missing SMM details)
  */
 export async function getAitoolifyProductById(productId) {
   const numId = Number(productId);
-  const products = await getAitoolifyProducts();
-  let found = products.find((p) => p.id === numId);
-  if (!found) {
-    try {
-      const res = await callApi(`/products/${numId}`);
-      if (res.ok && res.data.ok && res.data.data) {
-        const p = res.data.data;
-        found = {
-          id: p.id,
-          name: p.name,
-          description: p.description || '',
-          price: Number(p.price || 0),
-          stock: p.in_stock != null ? p.in_stock : 99,
-          inStock: p.in_stock != null ? p.in_stock > 0 : true,
-          category: categorizeProduct(p),
-          kind: p.kind || 'RESALE',
-          type: p.kind || 'Digital',
-        };
-      }
-    } catch {}
+  if (!Number.isFinite(numId) || numId <= 0) return null;
+
+  // Check cached folder memory first so SMM fields are preserved if recently browsed
+  for (const entry of folderCache.values()) {
+    const inFolder = entry.data?.products?.find((p) => p.id === numId);
+    if (inFolder) return inFolder;
   }
-  return found || null;
+
+  // Always check live API for exact up-to-date stock, SMM rates, and min/max bounds
+  try {
+    const res = await callApi(`/products/${numId}`);
+    if (res.ok && res.data.ok && res.data.data) {
+      return mapProductRecord(res.data.data);
+    }
+  } catch {}
+
+  const products = await getAitoolifyProducts();
+  return products.find((p) => p.id === numId) || null;
+}
+
+/**
+ * Search products by product ID, SMM service number, or keyword across cached folders
+ */
+export async function searchAitoolifyProducts(query) {
+  const clean = String(query || '').trim();
+  if (!clean) return [];
+
+  const numId = Number(clean.replace(/[^0-9]/g, ''));
+  if (Number.isFinite(numId) && numId > 0 && /^[0-9#]+$/.test(clean)) {
+    const direct = await getAitoolifyProductById(numId);
+    if (direct) return [direct];
+  }
+
+  const lower = clean.toLowerCase();
+  const seen = new Set();
+  const results = [];
+
+  const collect = (list = []) => {
+    for (const p of list) {
+      if (!p || seen.has(p.id)) continue;
+      const matchesService = numId > 0 && p.smm?.service === numId;
+      const matchesName = (p.name || '').toLowerCase().includes(lower);
+      if (matchesService || matchesName) {
+        seen.add(p.id);
+        results.push(p);
+      }
+    }
+  };
+
+  for (const entry of folderCache.values()) {
+    collect(entry.data?.products);
+  }
+  const allProds = await getAitoolifyProducts();
+  collect(allProds);
+
+  return results.slice(0, 12);
 }
 
 /**
  * Place a real purchase order on VersenAuto API
+ * - Supports Digital/AI resale accounts, keys, and SMM services (with smm.link)
  * - Deducts from VersenAuto wallet
- * - Instantly delivers credentials / redeem link in `delivered` array
  */
-export async function placeAitoolifyOrder({ productId, quantity = 1, customerEmail, customerAccounts }) {
+export async function placeAitoolifyOrder({ productId, quantity = 1, smm = null, resalePrice = null }) {
   const numId = Number(productId);
   const numQty = Math.max(1, Number(quantity) || 1);
   const idempotencyKey = `ord-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
@@ -667,6 +703,13 @@ export async function placeAitoolifyOrder({ productId, quantity = 1, customerEma
     product_id: numId,
     qty: numQty,
   };
+
+  if (smm && smm.link) {
+    payload.smm = { link: String(smm.link).trim() };
+  }
+  if (resalePrice != null && Number.isFinite(Number(resalePrice))) {
+    payload.resale_price = Number(resalePrice).toFixed(2);
+  }
 
   try {
     const res = await callApi('/orders', {
@@ -679,9 +722,10 @@ export async function placeAitoolifyOrder({ productId, quantity = 1, customerEma
 
     if (res.ok && res.data.ok && res.data.data) {
       let order = res.data.data;
+      const isSmmOrder = Boolean(smm || order.smm);
 
-      // If order is PROCESSING, poll up to 4 times (1.5s interval) for completion
-      if (order.status === 'PROCESSING') {
+      // For instant AI/digital files, poll briefly if PROCESSING; for SMM orders they run asynchronously
+      if (!isSmmOrder && order.status === 'PROCESSING') {
         for (let i = 0; i < 4; i++) {
           await new Promise((r) => setTimeout(r, 1500));
           const check = await callApi(`/orders/${order.code}`);
@@ -692,36 +736,52 @@ export async function placeAitoolifyOrder({ productId, quantity = 1, customerEma
         }
       }
 
+      if (order.status === 'FAILED' || order.status === 'REFUNDED') {
+        return {
+          success: false,
+          errorCode: 'ORDER_FAILED',
+          error: 'Supplier could not process this order (check target link/public access).',
+        };
+      }
+
       // Collect delivered items
       const delivered = [];
 
-      // 1. Resale lines (accounts/passwords/2FA)
-      if (order.resale && Array.isArray(order.resale.lines) && order.resale.lines.length > 0) {
-        delivered.push(...order.resale.lines);
-      }
+      if (isSmmOrder) {
+        delivered.push(`Order Code: ${order.code}`);
+        if (smm?.link) delivered.push(`Target: ${smm.link}`);
+        delivered.push(`Quantity: ${order.qty || numQty}`);
+        delivered.push(`Status: ${order.status}`);
+      } else {
+        // 1. Resale lines (accounts/passwords/2FA)
+        if (order.resale && Array.isArray(order.resale.lines) && order.resale.lines.length > 0) {
+          delivered.push(...order.resale.lines);
+        }
 
-      // 2. License key
-      if (order.license && order.license.key) {
-        delivered.push(`License Key: ${order.license.key}`);
-      }
+        // 2. License key
+        if (order.license && order.license.key) {
+          delivered.push(`License Key: ${order.license.key}`);
+        }
 
-      // 3. Download URLs if available
-      if (delivered.length === 0) {
-        try {
-          const dlRes = await callApi(`/orders/${order.code}/download`);
-          if (dlRes.ok && dlRes.data.ok && Array.isArray(dlRes.data.data?.urls)) {
-            delivered.push(...dlRes.data.data.urls);
-          }
-        } catch {}
-      }
+        // 3. Download URLs if available
+        if (delivered.length === 0) {
+          try {
+            const dlRes = await callApi(`/orders/${order.code}/download`);
+            if (dlRes.ok && dlRes.data.ok && Array.isArray(dlRes.data.data?.urls)) {
+              delivered.push(...dlRes.data.data.urls);
+            }
+          } catch {}
+        }
 
-      // 4. Fallback if empty
-      if (delivered.length === 0) {
-        delivered.push(`Order Code: ${order.code} (Status: ${order.status})`);
+        // 4. Fallback if empty
+        if (delivered.length === 0) {
+          delivered.push(`Order Code: ${order.code} (Status: ${order.status})`);
+        }
       }
 
       return {
         success: true,
+        isSmm: isSmmOrder,
         orderRef: order.code,
         orderId: order.id,
         product: order.product_id,

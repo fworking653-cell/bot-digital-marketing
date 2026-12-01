@@ -191,61 +191,152 @@ export async function showMainMenu(ctx) {
 }
 
 /**
- * Handle "How It Works" Interactive Guide
+ * Handle "How It Works" Interactive Guide (Localized EN / KM / ZH)
  */
 export async function showHowItWorks(ctx, step = null) {
-  let title = '📖 <b>How To Get Your Telegram Account (4 Simple Steps)</b>';
+  const lang = ctx.from?.id ? await getUserLanguage(ctx.from.id) : 'en';
+  let title = '';
   let body = '';
 
-  if (!step) {
-    body = [
-      `<b>Step 1: Top Up Balance 💳</b>`,
-      `Deposit funds via ABA Bank QR or Binance USDT into your wallet.`,
-      '',
-      `<b>Step 2: Choose Country 🌍</b>`,
-      `Select your target country for your Telegram Account (e.g. 🇺🇸 US, 🇰🇭 KH, 🇻🇳 VN).`,
-      '',
-      `<b>Step 3: Log In on Telegram 📱</b>`,
-      `Open your Telegram app, enter the phone number provided by the bot.`,
-      '',
-      `<b>Step 4: Receive Login Code 🔑</b>`,
-      `Tap <b>"Get Login Code"</b> to receive your Telegram login OTP code instantly!`,
-      '',
-      `💡 <i>Tap any step button below for details or start shopping!</i>`,
-    ].join('\n');
-  } else if (step === '1') {
-    title = '1️⃣ <b>Step 1: Top Up Your Wallet</b>';
-    body = [
-      `1. Open <b>💳 My Wallet</b> or tap <b>💸 Top Up</b>.`,
-      `2. Choose a preset amount (e.g. $1, $5, $10, $20).`,
-      `3. Scan the ABA QR code or copy the Binance USDT address.`,
-      `4. Tap <b>"I Have Paid"</b> and submit your transaction ID / receipt.`,
-      `5. Your wallet is credited instantly or upon quick admin confirmation.`,
-    ].join('\n');
-  } else if (step === '2') {
-    title = '2️⃣ <b>Step 2: Select a Country for Your Telegram Account</b>';
-    body = [
-      `1. Open <b>📱 Buy Telegram Account</b> in the menu.`,
-      `2. Choose your desired country (e.g. US 🇺🇸, Cambodia 🇰🇭, Vietnam 🇻🇳).`,
-      `3. Check the price and click <b>"Confirm & Get Account"</b>.`,
-      `4. The cost is deducted directly from your wallet balance.`,
-    ].join('\n');
-  } else if (step === '3') {
-    title = '3️⃣ <b>Step 3: Enter Phone Number in Telegram App</b>';
-    body = [
-      `1. The bot will deliver your Telegram Account phone number in monospaced format.`,
-      `2. Tap on the number to <b>copy it in 1 tap</b>.`,
-      `3. Open your Telegram app on mobile or desktop and enter the number to log in.`,
-      `4. Telegram will send the login OTP code.`,
-    ].join('\n');
-  } else if (step === '4') {
-    title = '4️⃣ <b>Step 4: Retrieve Telegram Login Code (1-Minute Limit)</b>';
-    body = [
-      `1. Once Telegram sends the code, return to this bot immediately.`,
-      `2. Tap <b>🔑 Get Login Code</b>.`,
-      `3. The login code expires in <b>1 minute (60 seconds)</b>, so retrieve it quickly!`,
-      `4. Enter the code in your Telegram app to complete login. Your account is permanently active on your device!`,
-    ].join('\n');
+  if (lang === 'km') {
+    title = '📖 <b>របៀបទិញ និងប្រើប្រាស់សេវាកម្ម (៤ ជំហានងាយៗ)</b>';
+    if (!step) {
+      body = [
+        `<b>ជំហានទី ១: បញ្ចូលសមតុល្យកាបូប 💳</b>`,
+        `ដាក់ប្រាក់តាម ABA Bank KHQR ឬ Binance USDT ទៅក្នុងកាបូបរបស់អ្នក។`,
+        '',
+        `<b>ជំហានទី ២: ជ្រើសរើសផលិតផល 🛍️</b>`,
+        `ជ្រើសរើស <b>គណនី Telegram</b>, <b>គណនី AI</b> ឬ <b>សេវា Social Media</b> ដែលអ្នកត្រូវការ។`,
+        '',
+        `<b>ជំហានទី ៣: បញ្ជាទិញភ្លាមៗ ⚡</b>`,
+        `• គណនី Telegram៖ យកលេខដាក់ចូល Telegram App ហើយចុចយកកូដ OTP។`,
+        `• គណនី AI៖ ទទួលបាន Login / Password ភ្លាមៗ។`,
+        `• Social Media៖ ផ្ញើ Link ផេក/ប៉ុស្តិ៍ រួចវាយចំនួនដែលចង់បាន។`,
+        '',
+        `💡 <i>ចុចប៊ូតុងខាងក្រោមសម្រាប់ព័ត៌មានលម្អិត៖</i>`,
+      ].join('\n');
+    } else if (step === '1') {
+      title = '1️⃣ <b>ជំហានទី ១: បញ្ចូលសមតុល្យកាបូប</b>';
+      body = [
+        `1. ចុច <b>💸 បញ្ចូលសមតុល្យ</b> នៅលើម៉ឺនុយ។`,
+        `2. ជ្រើសរើសចំនួនទឹកប្រាក់ ឬវាយចំនួនផ្ទាល់ (ឧ. $2.50)។`,
+        `3. ស្កេន ABA KHQR ឬផ្ទេរតាម Binance Pay។`,
+        `4. ចុច <b>«✅ ខ្ញុំបានបង់រួចរាល់»</b> រួចផ្ញើរូបភាពវិក្កយបត្រ ឬលេខប្រតិបត្តិការ។`,
+      ].join('\n');
+    } else if (step === '2') {
+      title = '2️⃣ <b>ជំហានទី ២: ជ្រើសរើសប្រទេស ឬសេវាកម្ម</b>';
+      body = [
+        `1. ចុច <b>📱 គណនី Telegram</b> ឬ <b>🤖 ប្រព័ន្ធ AI & Software</b>។`,
+        `2. ពិនិត្យតម្លៃ និងព័ត៌មានលម្អិតនៃទំនិញ។`,
+        `3. ចុច <b>«✅ បញ្ជាក់ការទិញ»</b> ដើម្បីទូទាត់ប្រាក់ចេញពីកាបូប។`,
+      ].join('\n');
+    } else if (step === '3') {
+      title = '3️⃣ <b>ជំហានទី ៣: បញ្ចូលលេខទូរស័ព្ទក្នុង Telegram App</b>';
+      body = [
+        `1. ចម្លងលេខទូរស័ព្ទដែល Bot បានផ្ញើឱ្យ (ចុចលើលេខដើម្បី Copy)។`,
+        `2. បើកកម្មវិធី Telegram លើទូរស័ព្ទ ឬកុំព្យូទ័រ រួចវាយលេខនោះចូល។`,
+        `3. Telegram នឹងផ្ញើកូដ OTP មកកាន់ប្រព័ន្ធ។`,
+      ].join('\n');
+    } else if (step === '4') {
+      title = '4️⃣ <b>ជំហានទី ៤: យកកូដ OTP Login (កំណត់ត្រឹម ១ នាទី)</b>';
+      body = [
+        `1. ត្រឡប់មក Bot វិញភ្លាមៗ រួចចុច <b>🔑 យកកូដ Login</b>។`,
+        `2. កូដ OTP មានសុពលភាព <b>៦០ វិនាទី</b> ប៉ុណ្ណោះ។`,
+        `3. វាយកូដចូល Telegram រួចរាល់! គណនីនោះជារបស់អ្នកជាអចិន្ត្រៃយ៍។`,
+      ].join('\n');
+    }
+  } else if (lang === 'zh') {
+    title = '📖 <b>购买与使用指南（4个简单步骤）</b>';
+    if (!step) {
+      body = [
+        `<b>步骤 1: 充值钱包余额 💳</b>`,
+        `通过 ABA Bank KHQR 或 Binance USDT 为您的钱包充值。`,
+        '',
+        `<b>步骤 2: 选择需要的商品或服务 🛍️</b>`,
+        `选购 <b>Telegram 账号</b>、<b>AI 工具账号</b> 或 <b>社交媒体推广服务</b>。`,
+        '',
+        `<b>步骤 3: 自动极速发货 ⚡</b>`,
+        `• Telegram 账号：复制号码登录并点击获取验证码。`,
+        `• AI 工具：付款后立即自动发送账号密码/兑换链接。`,
+        `• 社交媒体推广：发送链接并输入数量即可自动运行。`,
+        '',
+        `💡 <i>点击下方按钮查看分步详细教程：</i>`,
+      ].join('\n');
+    } else if (step === '1') {
+      title = '1️⃣ <b>步骤 1: 为钱包充值</b>';
+      body = [
+        `1. 点击菜单中的 <b>💸 充值余额</b>。`,
+        `2. 选择预设金额或输入自定义金额。`,
+        `3. 扫描 ABA KHQR 二维码或向 Binance Pay 转账。`,
+        `4. 点击 <b>「✅ 我已完成支付」</b> 并发送付款截图或交易单号。`,
+      ].join('\n');
+    } else if (step === '2') {
+      title = '2️⃣ <b>步骤 2: 选择国家或服务分类</b>';
+      body = [
+        `1. 进入 <b>📱 Telegram 账号</b> 或 <b>🤖 AI工具与数码商品</b>。`,
+        `2. 查看商品价格、质保和详情。`,
+        `3. 点击确认下单，系统将从钱包余额中自动扣款。`,
+      ].join('\n');
+    } else if (step === '3') {
+      title = '3️⃣ <b>步骤 3: 在 Telegram 客户端输入号码</b>';
+      body = [
+        `1. 机器人会发送下单的手机号码，点击即可一键复制。`,
+        `2. 打开 Telegram 客户端输入该号码请求登录验证码。`,
+      ].join('\n');
+    } else if (step === '4') {
+      title = '4️⃣ <b>步骤 4: 获取登录验证码（60秒内有效）</b>';
+      body = [
+        `1. 立即返回机器人点击 <b>🔑 获取登录验证码</b>。`,
+        `2. 验证码有效期为 <b>60秒</b>，请尽快在 Telegram 中输入完成登录！`,
+      ].join('\n');
+    }
+  } else {
+    title = '📖 <b>How To Use Our Store (4 Simple Steps)</b>';
+    if (!step) {
+      body = [
+        `<b>Step 1: Top Up Balance 💳</b>`,
+        `Deposit funds via ABA Bank KHQR or Binance USDT into your wallet.`,
+        '',
+        `<b>Step 2: Choose Your Product 🛍️</b>`,
+        `Select <b>Telegram Accounts</b>, <b>AI Accounts</b>, or <b>Social Media Services</b>.`,
+        '',
+        `<b>Step 3: Instant Automated Delivery ⚡</b>`,
+        `• <b>Telegram Accounts:</b> Enter the delivered phone number & tap Get Login Code.`,
+        `• <b>AI Tools:</b> Receive login credentials or redeem links immediately.`,
+        `• <b>Social Media:</b> Paste your channel/post link & enter desired quantity.`,
+        '',
+        `💡 <i>Tap any step button below for details:</i>`,
+      ].join('\n');
+    } else if (step === '1') {
+      title = '1️⃣ <b>Step 1: Top Up Your Wallet</b>';
+      body = [
+        `1. Tap <b>💸 Top Up Balance</b>.`,
+        `2. Choose a preset amount or enter a custom amount.`,
+        `3. Scan the ABA KHQR code or transfer via Binance Pay.`,
+        `4. Tap <b>"✅ I Have Paid"</b> and send your receipt photo or transaction ID.`,
+      ].join('\n');
+    } else if (step === '2') {
+      title = '2️⃣ <b>Step 2: Select a Country or Service</b>';
+      body = [
+        `1. Open <b>📱 Telegram Accounts</b> or <b>🤖 AI Tools & Software</b>.`,
+        `2. Check prices, details, and tap Confirm to purchase.`,
+        `3. The amount is deducted directly from your wallet balance.`,
+      ].join('\n');
+    } else if (step === '3') {
+      title = '3️⃣ <b>Step 3: Enter Phone Number in Telegram App</b>';
+      body = [
+        `1. Tap the delivered phone number to copy it in 1 tap.`,
+        `2. Open your Telegram app and enter the number to log in.`,
+        `3. Telegram will send the login OTP code.`,
+      ].join('\n');
+    } else if (step === '4') {
+      title = '4️⃣ <b>Step 4: Retrieve Login Code (1-Minute Limit)</b>';
+      body = [
+        `1. Return to this bot immediately and tap <b>🔑 Get Login Code</b>.`,
+        `2. The login code expires in <b>1 minute (60 seconds)</b>.`,
+        `3. Enter the code in Telegram—your account stays permanently on your device!`,
+      ].join('\n');
+    }
   }
 
   const message = `${title}\n\n${body}`;
@@ -254,41 +345,64 @@ export async function showHowItWorks(ctx, step = null) {
     try {
       await ctx.editMessageText(message, {
         parse_mode: 'HTML',
-        ...getHowItWorksKeyboard(),
+        ...getHowItWorksKeyboard(lang),
       });
       await ctx.answerCbQuery();
       return;
-    } catch {
-      // Fallback
-    }
+    } catch {}
   }
 
   await ctx.reply(message, {
     parse_mode: 'HTML',
-    ...getHowItWorksKeyboard(),
+    ...getHowItWorksKeyboard(lang),
   });
 }
 
 /**
- * Handle Support & FAQ display
+ * Handle Support & FAQ display (Localized EN / KM / ZH)
  */
 export async function showSupport(ctx) {
-  const text = [
-    `🛠 <b>Customer Support & FAQ</b>`,
-    '',
-    `${config.brand.supportMessageText}`,
-    '',
-    `📞 <b>Official Support Contact:</b> ${config.brand.supportContact}`,
-    `🏪 <b>Brand:</b> ${config.brand.name}`,
-    '',
-    `💡 <i>Click on any frequently asked question below for quick answers:</i>`,
-  ].join('\n');
+  const lang = ctx.from?.id ? await getUserLanguage(ctx.from.id) : 'en';
+  const contact = config.brand.supportContact || '@a_tao_16';
+
+  const text = lang === 'km'
+    ? [
+        `🛠 <b>ផ្នែកជំនួយអតិថិជន & សំណួរដែលសួរញឹកញាប់ (FAQ)</b>`,
+        `━━━━━━━━━━━━━━━━━━━━`,
+        `ត្រូវការជំនួយអំពីការទិញគណនី ការបញ្ចូលលុយ ឬសេវា Social Media មែនទេ? ក្រុមការងារយើងរង់ចាំជួយបង ២៤/៧។`,
+        '',
+        `📞 <b>ទំនាក់ទំនង Admin ផ្ទាល់៖</b> ${contact}`,
+        `🏪 <b>ហាង៖</b> ${config.brand.name}`,
+        '',
+        `💡 <i>ចុចលើសំណួរខាងក្រោមដើម្បីមើលចម្លើយរហ័ស៖</i>`,
+      ].join('\n')
+    : (lang === 'zh'
+      ? [
+          `🛠 <b>客户支持与常见问题解答 (FAQ)</b>`,
+          `━━━━━━━━━━━━━━━━━━━━`,
+          `如您在购买账号、钱包充值或下单社交媒体服务时遇到任何问题，我们的客服团队 24/7 全天候为您服务。`,
+          '',
+          `📞 <b>官方客服联系：</b> ${contact}`,
+          `🏪 <b>店铺名称：</b> ${config.brand.name}`,
+          '',
+          `💡 <i>点击下方常见问题按钮即可查看快速解答：</i>`,
+        ].join('\n')
+      : [
+          `🛠 <b>Customer Support & FAQ</b>`,
+          `━━━━━━━━━━━━━━━━━━━━`,
+          `${config.brand.supportMessageText}`,
+          '',
+          `📞 <b>Official Support Contact:</b> ${contact}`,
+          `🏪 <b>Brand:</b> ${config.brand.name}`,
+          '',
+          `💡 <i>Click any frequently asked question below for quick answers:</i>`,
+        ].join('\n'));
 
   if (ctx.callbackQuery) {
     try {
       await ctx.editMessageText(text, {
         parse_mode: 'HTML',
-        ...getSupportKeyboard(),
+        ...getSupportKeyboard(lang),
       });
       await ctx.answerCbQuery();
       return;
@@ -297,35 +411,50 @@ export async function showSupport(ctx) {
 
   await ctx.reply(text, {
     parse_mode: 'HTML',
-    ...getSupportKeyboard(),
+    ...getSupportKeyboard(lang),
   });
 }
 
 /**
- * Handle FAQ Responses
+ * Handle FAQ Responses (Localized EN / KM / ZH)
  */
 export async function handleFaq(ctx, type) {
+  const lang = ctx.from?.id ? await getUserLanguage(ctx.from.id) : 'en';
   let answer = '';
-  switch (type) {
-    case 'duration':
-      answer = '⏱️ Telegram OTP codes expire in 1 minute (60s) from the provider.\n\nEnter the phone number in Telegram immediately, then tap "Get Login Code"! Once logged in, the account is permanently yours.';
-      break;
-    case 'nosms':
-      answer = '❓ What if login code doesn\'t arrive?\n\nMake sure you entered the exact number in official Telegram. If it doesn\'t appear after 30-60s, tap "Refresh / Check Again" or contact our support team.';
-      break;
-    case 'topup':
-      answer = '💳 How to top up your balance:\n\nTap "Top Up Balance", pick an amount, and transfer via ABA Bank QR or Binance USDT. Send the receipt photo in chat for instant credit!';
-      break;
+
+  if (lang === 'km') {
+    if (type === 'duration') {
+      answer = '⏱️ កូដ OTP Telegram មានសុពលភាព ១ នាទី (៦០ វិនាទី)។ សូមបញ្ចូលលេខទូរស័ព្ទក្នុង Telegram ភ្លាមៗ រួចចុច "យកកូដ Login"! ពេល Login រួច គណនីនឹងនៅលើទូរស័ព្ទអ្នកជារៀងរហូត។';
+    } else if (type === 'nosms') {
+      answer = '❓ ប្រសិនបើកូដ OTP មិនទាន់មក៖ សូមពិនិត្យលេខទូរស័ព្ទឡើងវិញ រួចរង់ចាំ ៣០ វិនាទី ហើយចុច "ពិនិត្យឡើងវិញ" ឬទាក់ទង Admin។';
+    } else {
+      answer = '💳 របៀបបញ្ចូលលុយ៖ ចុច "បញ្ចូលសមតុល្យ" រើសចំនួនលុយ ស្កេន ABA QR រួចចុច "ខ្ញុំបានបង់រួចរាល់" និងផ្ញើរូបភាពវិក្កយបត្រ!';
+    }
+  } else if (lang === 'zh') {
+    if (type === 'duration') {
+      answer = '⏱️ Telegram 验证码有效期为 1 分钟 (60秒)。请立即在 Telegram 客户端输入号码并点击“获取登录验证码”，登录成功后账号即永久属于您。';
+    } else if (type === 'nosms') {
+      answer = '❓ 如果验证码未到达：请确保在官方 Telegram 中输入了准确号码，等待 30 秒后点击刷新重试或联系客服。';
+    } else {
+      answer = '💳 如何充值：点击“充值余额”，选择金额并通过 ABA QR 或 Binance USDT 转账后发送回执截图即可快速到账！';
+    }
+  } else {
+    if (type === 'duration') {
+      answer = '⏱️ Telegram OTP codes expire in 1 minute (60s). Enter the phone number in Telegram immediately, then tap "Get Login Code"! Once logged in, the account stays permanently yours.';
+    } else if (type === 'nosms') {
+      answer = '❓ What if login code doesn\'t arrive? Ensure you entered the exact number in official Telegram, wait 30s and tap Refresh, or contact support.';
+    } else {
+      answer = '💳 How to top up: Tap "Top Up Balance", choose an amount, pay via ABA Bank QR or Binance USDT, and send your receipt photo!';
+    }
   }
 
   if (ctx.callbackQuery) {
-    // Show sleek native Telegram alert popup — 0 spam messages in chat!
     await ctx.answerCbQuery(answer, { show_alert: true });
     return;
   }
 
   await ctx.reply(answer, {
     parse_mode: 'HTML',
-    ...getSupportKeyboard(),
+    ...getSupportKeyboard(lang),
   });
 }

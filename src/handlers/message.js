@@ -15,7 +15,12 @@
 import { config, setBrandSetting } from '../config/config.js';
 import { setWalletBalance, getUserLanguage } from '../db/index.js';
 import { isAdminUser } from '../middleware/auth.js';
-import { formatCurrency } from '../utils/formatters.js';
+import {
+  formatCurrency,
+  calculateAiCustomerPrice,
+  calculateSmmPricePer1000,
+  formatSmmRate,
+} from '../utils/formatters.js';
 import { t } from '../utils/i18n.js';
 import { Markup } from 'telegraf';
 import {
@@ -23,8 +28,15 @@ import {
   pendingAdminConfigByUser,
   pendingAdminUserAction,
   pendingServiceSearchByUser,
+  pendingSmmOrderByUser,
 } from '../utils/state.js';
-import { showCountries, showStoreCategories, showDigitalCategories } from './catalog.js';
+import {
+  showCountries,
+  showStoreCategories,
+  showDigitalCategories,
+  promptSmmQuantity,
+  showSmmOrderPreview,
+} from './catalog.js';
 import { showWallet, showTopUp, submitPendingDeposit, autoApproveFromGroupMessage, handleCustomerTaxIdCheck } from './wallet.js';
 import { fetchSmsCode } from './sms.js';
 import { showOrders } from './orders.js';
@@ -187,6 +199,33 @@ export async function handleTextMessage(ctx) {
       return showAiAdminControl(ctx);
     }
 
+    if (pendingAdminConfig.type === 'custom_smm_profit') {
+      const { setSmmProfitMargin } = await import('../config/config.js');
+      const { showSmmAdminControl } = await import('./admin.js');
+      const val = Number(text);
+      if (!Number.isFinite(val) || val < 0) {
+        await ctx.reply('⚠️ Please provide a valid positive percentage number (e.g. 100).');
+        return;
+      }
+      const updated = await setSmmProfitMargin(val);
+      await ctx.reply(`✅ <b>Social Media profit margin updated to ${updated}%</b>`, { parse_mode: 'HTML' });
+      return showSmmAdminControl(ctx);
+    }
+
+    if (pendingAdminConfig.type === 'custom_smm_limit') {
+      const { setSmmCustomerPriceLimit } = await import('../config/config.js');
+      const { showSmmAdminControl } = await import('./admin.js');
+      const val = Number(text);
+      if (!Number.isFinite(val) || val < 0) {
+        await ctx.reply('⚠️ Please provide a valid price number (e.g. 5 or 0 for no limit).');
+        return;
+      }
+      const updated = await setSmmCustomerPriceLimit(val);
+      const label = updated > 0 ? `${formatCurrency(updated)}/1K` : 'No limit';
+      await ctx.reply(`✅ <b>Social Media max rate limit updated to: ${label}</b>`, { parse_mode: 'HTML' });
+      return showSmmAdminControl(ctx);
+    }
+
     if (pendingAdminConfig.type === 'custom_limit') {
       const { setCustomerPriceLimit } = await import('../config/config.js');
       const { showOwnerSetupCenter } = await import('./admin.js');
@@ -248,37 +287,66 @@ export async function handleTextMessage(ctx) {
     }
   }
 
-  // 5.5 Check if user is searching for a service number / product ID
+  // 5.2 Check if user is in an active Social Media (SMM) order flow
+  const pendingSmm = pendingSmmOrderByUser.get(String(ctx.from.id));
+  if (pendingSmm) {
+    if (pendingSmm.step === 'awaiting_link') {
+      await promptSmmQuantity(ctx, text);
+      return;
+    }
+    if (pendingSmm.step === 'awaiting_qty') {
+      await showSmmOrderPreview(ctx, pendingSmm.productId, text.replace(/[^0-9]/g, ''));
+      return;
+    }
+  }
+
+  // 5.5 Check if user is searching for a service number / product ID / keyword
   if (pendingServiceSearchByUser.get(String(ctx.from.id))) {
     pendingServiceSearchByUser.delete(String(ctx.from.id));
-    const cleanId = text.replace(/[^0-9]/g, '').trim();
-    const { getAitoolifyProductById, getAitoolifyProducts } = await import('../services/aitoolify.js');
+    const lang = await getUserLanguage(ctx.from.id);
+    const { searchAitoolifyProducts } = await import('../services/aitoolify.js');
     const { showDigitalProductDetails } = await import('./catalog.js');
 
-    if (cleanId) {
-      const prod = await getAitoolifyProductById(cleanId);
-      if (prod) {
-        return showDigitalProductDetails(ctx, prod.id);
-      }
+    const matches = await searchAitoolifyProducts(text);
+    if (matches.length === 1) {
+      return showDigitalProductDetails(ctx, matches[0].id);
     }
 
-    // Try name search fallback
-    const allProducts = await getAitoolifyProducts();
-    const match = allProducts.find((p) => p.name.toLowerCase().includes(text.toLowerCase()));
-    if (match) {
-      return showDigitalProductDetails(ctx, match.id);
+    if (matches.length > 1) {
+      const rows = matches.slice(0, 10).map((p) => {
+        const prefix = p.kind === 'SMM'
+          ? `🗳️ ${formatSmmRate(calculateSmmPricePer1000(p))}/1K • `
+          : `✨ ${formatCurrency(calculateAiCustomerPrice(p.price))} • `;
+        const maxLen = Math.max(20, 50 - prefix.length);
+        const cleanTitle = p.name.replace(/\s+/g, ' ').trim();
+        const shortName = cleanTitle.length > maxLen ? cleanTitle.slice(0, maxLen - 1) + '…' : cleanTitle;
+        return [Markup.button.callback(`${prefix}${shortName}`, `digital_product:${p.id}`)];
+      });
+      rows.push([Markup.button.callback(t(lang, 'btn_find_service'), 'find_service_number')]);
+      rows.push([Markup.button.callback(t(lang, 'btn_back'), 'digital_categories'), Markup.button.callback(t(lang, 'btn_menu'), 'menu')]);
+
+      const foundHeader = lang === 'km'
+        ? `🔍 <b>រកឃើញសេវាកម្មចំនួន ${matches.length} សម្រាប់៖</b> <code>${text}</code>`
+        : (lang === 'zh'
+          ? `🔍 <b>找到 ${matches.length} 个相关服务：</b> <code>${text}</code>`
+          : `🔍 <b>Found ${matches.length} matching services for:</b> <code>${text}</code>`);
+      await ctx.reply(foundHeader, { parse_mode: 'HTML', ...Markup.inlineKeyboard(rows) });
+      return;
     }
 
-    await ctx.reply(
-      `⚠️ <b>No service or product found for:</b> <code>${text}</code>\n\nPlease verify the service number or product ID and try again.`,
-      {
-        parse_mode: 'HTML',
-        ...Markup.inlineKeyboard([
-          [Markup.button.callback('🔍 Try Again', 'find_service_number')],
-          [Markup.button.callback('🏠 Digital Categories', 'digital_categories')],
-        ]),
-      }
-    );
+    const notFoundText = lang === 'km'
+      ? `⚠️ <b>រកមិនឃើញសេវាកម្ម ឬផលិតផលសម្រាប់៖</b> <code>${text}</code>\n\nសូមពិនិត្យលេខកូដសេវា ឬពាក្យស្វែងរកម្តងទៀត។`
+      : (lang === 'zh'
+        ? `⚠️ <b>未找到相关服务或商品：</b> <code>${text}</code>\n\n请核对服务编号或关键词后重试。`
+        : `⚠️ <b>No service or product found for:</b> <code>${text}</code>\n\nPlease verify the service number, product ID, or keyword and try again.`);
+
+    await ctx.reply(notFoundText, {
+      parse_mode: 'HTML',
+      ...Markup.inlineKeyboard([
+        [Markup.button.callback(t(lang, 'btn_find_service'), 'find_service_number')],
+        [Markup.button.callback(t(lang, 'btn_back'), 'digital_categories'), Markup.button.callback(t(lang, 'btn_menu'), 'menu')],
+      ]),
+    });
     return;
   }
 

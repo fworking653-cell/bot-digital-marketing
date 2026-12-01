@@ -267,6 +267,73 @@ export function isAiCustomerAllowed(basePrice) {
 }
 
 /**
+ * Extracts wholesale price per 1,000 units for an SMM product or raw rate.
+ */
+export function getSmmBasePricePer1000(productOrRate) {
+  if (productOrRate && typeof productOrRate === 'object') {
+    if (productOrRate.smm?.price_per_1000 != null) {
+      return Number(productOrRate.smm.price_per_1000) || 0;
+    }
+    return (Number(productOrRate.price) || 0) * 1000;
+  }
+  return Number(productOrRate) || 0;
+}
+
+/**
+ * Calculates customer price per 1,000 units for Social Media Services (SMM).
+ */
+export function calculateSmmPricePer1000(productOrRate) {
+  const basePer1k = getSmmBasePricePer1000(productOrRate);
+  if (!Number.isFinite(basePer1k) || basePer1k <= 0) {
+    return 0;
+  }
+
+  const margin = Number.isFinite(config.pricing.smmProfitMarginPercent)
+    ? config.pricing.smmProfitMarginPercent
+    : (Number.isFinite(config.pricing.aiProfitMarginPercent) ? config.pricing.aiProfitMarginPercent : 100);
+
+  const withMarkup = basePer1k * (1 + margin / 100);
+  // Keep 3 decimal precision for ultra-cheap rates (< $0.10 per 1K), otherwise 2 decimals
+  return withMarkup < 0.1
+    ? Math.round(withMarkup * 1000) / 1000
+    : Math.round(withMarkup * 100) / 100;
+}
+
+/**
+ * Formats an SMM per-1,000 price cleanly ($0.025 if tiny, $0.70 otherwise).
+ */
+export function formatSmmRate(amount) {
+  const parsed = Number(amount);
+  if (!Number.isFinite(parsed) || parsed <= 0) return '$0.01';
+  if (parsed < 0.1 && Math.round(parsed * 1000) % 10 !== 0) {
+    return `$${parsed.toFixed(3)}`;
+  }
+  return `$${parsed.toFixed(2)}`;
+}
+
+/**
+ * Calculates customer total USD charge for a given SMM quantity (minimum $0.01).
+ */
+export function calculateSmmOrderTotal(productOrRate, quantity) {
+  const custPer1k = calculateSmmPricePer1000(productOrRate);
+  const qty = Math.max(1, Number(quantity) || 1);
+  const total = (custPer1k / 1000) * qty;
+  return Math.max(0.01, Math.round(total * 100) / 100);
+}
+
+/**
+ * Checks if an SMM service's price per 1,000 is allowed under SMM price cap.
+ */
+export function isSmmCustomerAllowed(productOrRate) {
+  const maxPrice = config.pricing.smmCustomerMaxPrice;
+  if (!Number.isFinite(maxPrice) || maxPrice <= 0) {
+    return true;
+  }
+  const custPer1k = calculateSmmPricePer1000(productOrRate);
+  return custPer1k <= maxPrice;
+}
+
+/**
  * Formats stock availability status for display.
  * Example: "🟢 Available 200"
  */
