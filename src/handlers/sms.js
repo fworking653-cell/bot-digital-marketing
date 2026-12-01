@@ -59,12 +59,9 @@ export async function fetchSmsCode(ctx) {
   if (result.status !== 'ok' || !result.code) {
     const rawMsg = result.message || result.raw || (lang === 'km' ? 'កំពុងរង់ចាំកូដពីប្រព័ន្ធ...' : (lang === 'zh' ? '正在等待系统接收验证码...' : 'Waiting for Telegram code from provider...'));
 
+    // While waiting for OTP code, show ONLY Refresh so user cannot accidentally tap Buy Account or Main Menu and lose their screen!
     const waitingKeyboard = Markup.inlineKeyboard([
       [Markup.button.callback(t(lang, 'btn_refresh'), 'get_code')],
-      [
-        Markup.button.callback(t(lang, 'btn_buy'), 'countries'),
-        Markup.button.callback(t(lang, 'btn_menu'), 'menu'),
-      ],
     ]);
 
     const waitingText = [

@@ -453,6 +453,24 @@ async function runTests() {
   );
   console.log(' -> VersenAuto Order Unwrapping & Delivery Extraction OK');
 
+  // 13. Test SMS Waiting Screen Keyboard (Only Refresh button while waiting, NO Buy Account / Main Menu)
+  console.log('13. Testing SMS Waiting Screen Button Safety:');
+  const { fetchSmsCode } = await import('../src/handlers/sms.js');
+  const { activeNumbers } = await import('../src/utils/state.js');
+  activeNumbers.set(String(testPhotoUser), '+10000000000');
+  let smsReplyExtra = null;
+  await fetchSmsCode({
+    from: { id: testPhotoUser, username: 'tester' },
+    callbackQuery: null,
+    reply: async (_txt, extra) => { smsReplyExtra = extra; },
+  });
+  const smsRows = smsReplyExtra?.reply_markup?.inline_keyboard || [];
+  const allSmsCallbacks = smsRows.flat().map((b) => b.callback_data);
+  console.assert(allSmsCallbacks.includes('get_code'), 'Waiting screen has Refresh (get_code) button');
+  console.assert(!allSmsCallbacks.includes('countries') && !allSmsCallbacks.includes('menu'), 'Waiting screen does NOT include Buy Account or Main Menu buttons');
+  activeNumbers.delete(String(testPhotoUser));
+  console.log(' -> SMS Waiting Screen Button Safety OK');
+
   console.log('\nAll module & profit tests passed successfully! ✅');
 }
 
