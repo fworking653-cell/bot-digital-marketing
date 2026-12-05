@@ -513,6 +513,22 @@ async function runTests() {
   }, async () => ({ status: 'error', message: 'No code' }));
 
   console.assert(editedToUser && editedToUser.includes('85912'), 'Subsequent Refresh keeps delivered OTP 85912 instead of overwriting with No code!');
+
+  const waitingFallbackPhone = '+855885016353';
+  activeNumbers.set(String(testPhotoUser), waitingFallbackPhone);
+  let waitingFallbackReply = null;
+  await fetchSmsCode({
+    from: { id: testPhotoUser, username: 'tester_otp' },
+    callbackQuery: { id: 'cb3' },
+    answerCbQuery: async () => {},
+    editMessageText: async () => { throw new Error('message to edit not found'); },
+    reply: async (txt) => { waitingFallbackReply = txt; },
+  }, async () => ({ status: 'error', message: 'No code yet' }));
+
+  console.assert(
+    waitingFallbackReply && waitingFallbackReply.includes('No code yet'),
+    'Customer receives waiting status by reply when editing the callback message fails'
+  );
   activeNumbers.delete(String(testPhotoUser));
   deliveredOtpCache.delete(testPhone);
   console.log(' -> Guaranteed OTP Delivery & Anti-Overwrite Cache OK');

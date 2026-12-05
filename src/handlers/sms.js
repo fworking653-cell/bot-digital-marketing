@@ -141,8 +141,8 @@ export async function fetchSmsCode(ctx, customFetcher = null) {
             ...waitingKeyboard,
           });
           return;
-        } catch {
-          return;
+        } catch (editErr) {
+          console.warn(`editMessageText failed for OTP waiting status to user ${userId}, falling back to reply:`, editErr?.message);
         }
       }
 
