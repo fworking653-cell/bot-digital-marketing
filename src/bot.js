@@ -55,6 +55,7 @@ import {
   beginBroadcast,
   executeBroadcast,
   exportCsv,
+  backupDatabase,
   showProfitMenu,
   setProfit,
   showLimitMenu,
@@ -73,6 +74,7 @@ import {
 } from './handlers/admin.js';
 import { handleTextMessage, handleMediaMessage } from './handlers/message.js';
 import { formatCurrency } from './utils/formatters.js';
+import { startSupplierBalanceMonitor } from './utils/monitor.js';
 
 // Verify Bot Token
 if (!config.botToken) {
@@ -135,6 +137,7 @@ bot.command('admin_help', showAdminHelp);
 bot.command('pending', showPendingRequests);
 bot.command('api_balance', showSupplierApiBalance);
 bot.command('export', exportCsv);
+bot.command(['backup', 'backup_db'], backupDatabase);
 
 bot.command('topup', async (ctx) => {
   const parts = ctx.message.text.split(/\s+/).slice(1);
@@ -340,6 +343,7 @@ bot.action('admin_api_balance', showSupplierApiBalance);
 bot.action('admin_broadcast', beginBroadcast);
 bot.action('admin_help_menu', showAdminHelp);
 bot.action('export_orders', exportCsv);
+bot.action('admin_backup_db', backupDatabase);
 bot.action('admin_toggle_auto_topup', toggleAutoTopupAction);
 bot.action('admin_custom_profit_prompt', promptCustomProfit);
 bot.action('admin_custom_limit_prompt', promptCustomLimit);
@@ -392,6 +396,7 @@ console.log(`📊 Active Store Controls: Profit Margin = ${config.pricing.profit
 
 bot.launch().then(() => {
   console.log(`🚀 ${config.brand.name} bot is online and ready!`);
+  startSupplierBalanceMonitor(bot.telegram);
 });
 
 // 9. Built-in Lightweight HTTP Health-Check Server (For 24/7 Cloud Web Hosting on Render/Railway/Koyeb)

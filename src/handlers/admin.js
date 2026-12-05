@@ -368,6 +368,7 @@ export async function showAdminHelp(ctx) {
     `• <code>/admin</code> — Open main admin console`,
     `• <code>/stats</code> — View quick order & revenue stats`,
     `• <code>/export</code> — Download full <code>orders_export.csv</code> report`,
+    `• <code>/backup</code> — Download live <code>bot.db</code> SQLite backup`,
     `• <code>/api_balance</code> — Check live TG-Lion balance`,
     '',
     `👥 <b>User & Wallet Controls:</b>`,
@@ -473,6 +474,55 @@ export async function exportCsv(ctx) {
     { source: exportPath, filename: 'orders_export.csv' },
     { caption: '📊 Exported Orders CSV Report' }
   );
+}
+
+/**
+ * Backup Live SQLite Database (bot.db) directly to Admin Telegram Chat
+ */
+export async function backupDatabase(ctx) {
+  if (!isAdminUser(ctx)) return;
+  if (ctx.callbackQuery) await ctx.answerCbQuery('💾 Preparing database backup...').catch(() => {});
+
+  try {
+    const fs = await import('fs');
+    const path = await import('path');
+    const { run } = await import('../db/index.js');
+
+    // Flush WAL transactions cleanly into main bot.db before sending
+    await run('PRAGMA wal_checkpoint(FULL);');
+
+    const dbPath = path.resolve('data/bot.db');
+    if (!fs.existsSync(dbPath)) {
+      await ctx.reply('⚠️ Database file not found.');
+      return;
+    }
+
+    const stats = fs.statSync(dbPath);
+    const sizeKb = (stats.size / 1024).toFixed(1);
+    const [finance, profiles] = await Promise.all([
+      getFinancialSummary(),
+      getAllProfiles(),
+    ]);
+
+    const dateTag = new Date().toISOString().slice(0, 10);
+    const caption = [
+      `💾 <b>DATABASE BACKUP READY</b>`,
+      `━━━━━━━━━━━━━━━━━━━━`,
+      `📁 <b>File:</b> <code>bot_${dateTag}.db</code> (${sizeKb} KB)`,
+      `👥 <b>Users:</b> <code>${profiles.length}</code> | 🛒 <b>Orders:</b> <code>${finance.totalOrders}</code>`,
+      `💰 <b>Total Revenue:</b> <code>${formatCurrency(finance.totalRevenue)}</code>`,
+      `━━━━━━━━━━━━━━━━━━━━`,
+      `<i>Keep this file safe! It contains all customer balances & order history.</i>`,
+    ].join('\n');
+
+    await ctx.replyWithDocument(
+      { source: dbPath, filename: `tg_market_backup_${dateTag}.db` },
+      { caption, parse_mode: 'HTML' }
+    );
+  } catch (err) {
+    console.error('Database backup error:', err);
+    await ctx.reply(`❌ Backup failed: ${err.message}`);
+  }
 }
 
 /**

@@ -36,6 +36,7 @@ import {
   clearUserSmmState,
 } from '../utils/state.js';
 import { sendOrderNotification } from '../utils/notifications.js';
+import { checkSupplierBalancesAndAlert } from '../utils/monitor.js';
 
 // Concurrency mutex lock to prevent double-click / rapid spam purchases
 const activePurchasingUsers = new Set();
@@ -432,6 +433,7 @@ export async function confirmPurchase(ctx, countryCode) {
   ].join('\n');
 
   await sendOrderNotification(ctx.telegram, adminNotice);
+  checkSupplierBalancesAndAlert(ctx.telegram).catch(() => {});
 
   const lang = await getUserLanguage(userId);
   const balWord = lang === 'km' ? 'សមតុល្យនៅសល់' : (lang === 'zh' ? '剩余余额' : 'Remaining Balance');
@@ -1054,7 +1056,7 @@ export async function showDigitalProductDetails(ctx, productId) {
           `👛 <b>សមតុល្យកាបូប៖</b> <code>${formatCurrency(currentBal)}</code>`,
           `━━━━━━━━━━━━━━━━━━━━`,
           `🔗 <b>តម្រូវការ Link/Username៖</b> <code>${exampleInput}</code>`,
-          `⚠️ <i>សូមប្រាកដថា Account ឬ Channel របស់អ្នកជា Public មុនពេលកម្ម៉ង់។</i>`,
+          `⚠️ <i>សំខាន់៖ សូមបើក Channel / Group / Profile ជា Public ជាមុនសិន និងកុំប្តូរ Username ខណៈប្រព័ន្ធកំពុងដំណើរការ!</i>`,
         ].join('\n')
       : (lang === 'zh'
         ? [
@@ -1070,7 +1072,7 @@ export async function showDigitalProductDetails(ctx, productId) {
             `👛 <b>钱包余额：</b> <code>${formatCurrency(currentBal)}</code>`,
             `━━━━━━━━━━━━━━━━━━━━`,
             `🔗 <b>输入格式示例：</b> <code>${exampleInput}</code>`,
-            `⚠️ <i>下单前请确保您的频道或账号设为公开 (Public)。</i>`,
+            `⚠️ <i>重要提示：下单前请务必将频道/群组/主页设为公开 (Public)，订单运行期间请勿修改用户名！</i>`,
           ].join('\n')
         : [
             `🗳️ <b>${product.name}</b>`,
@@ -1085,7 +1087,7 @@ export async function showDigitalProductDetails(ctx, productId) {
             `👛 <b>Your Wallet Balance:</b> <code>${formatCurrency(currentBal)}</code>`,
             `━━━━━━━━━━━━━━━━━━━━`,
             `🔗 <b>Required Input:</b> <code>${exampleInput}</code>`,
-            `⚠️ <i>Make sure your target channel/account/post is Public during delivery.</i>`,
+            `⚠️ <i>Important: Ensure your Channel / Group / Profile is Public before ordering, and do NOT change your username while in progress.</i>`,
           ].join('\n'));
 
     const smmOrderBtn = lang === 'km'
@@ -1148,6 +1150,7 @@ export async function showDigitalProductDetails(ctx, productId) {
         `📋 <b>ព័ត៌មានលម្អិត & ការធានា៖</b>`,
         `${cleanDesc || 'ទទួលបានគណនី ឬ Redeem Link ស្វ័យប្រវត្តិភ្លាមៗបន្ទាប់ពីបង់ប្រាក់។'}`,
         `━━━━━━━━━━━━━━━━━━━━`,
+        `📌 <i>សំខាន់៖ បើទិញជា Offer Link (ដូចជា Gemini Plus 12M) សូមអានការណែនាំខាងលើឱ្យច្បាស់លាស់ជាមុនសិន មុននឹងចុច Claim លើ Gmail របស់អ្នក!</i>`,
         hasEnough
           ? `✅ <i>ចុច «បញ្ជាក់ការទិញ» ខាងក្រោមដើម្បីទទួលទំនិញភ្លាមៗ!</i>`
           : `⚠️ <i>សមតុល្យកាបូបមិនគ្រប់គ្រាន់ទេ។ សូមបញ្ចូលលុយជាមុនសិន។</i>`,
@@ -1165,6 +1168,7 @@ export async function showDigitalProductDetails(ctx, productId) {
           `📋 <b>商品介绍与质保说明：</b>`,
           `${cleanDesc || '付款后系统立即自动发送账号密码或兑换链接。'}`,
           `━━━━━━━━━━━━━━━━━━━━`,
+          `📌 <i>重要提示：如购买的是 Offer 激活链接，请在点击或绑定 Gmail 账号前务必仔细阅读上方激活说明！</i>`,
           hasEnough
             ? `✅ <i>点击下方「确认购买」即可秒级收货！</i>`
             : `⚠️ <i>钱包余额不足，请先充值后再购买。</i>`,
@@ -1181,6 +1185,7 @@ export async function showDigitalProductDetails(ctx, productId) {
           `📋 <b>Product Features & Warranty:</b>`,
           `${cleanDesc || 'Instant Automated License / Redeem Link delivery.'}`,
           `━━━━━━━━━━━━━━━━━━━━`,
+          `📌 <i>Important: If buying an Offer Link (e.g. Gemini Plus 12M), read all instructions carefully BEFORE opening or claiming on your Gmail account!</i>`,
           hasEnough
             ? `✅ <i>Click "Confirm & Buy" below to receive your product instantly!</i>`
             : `⚠️ <i>Your wallet balance is insufficient. Please top up to purchase.</i>`,
@@ -1257,7 +1262,7 @@ export async function startSmmOrder(ctx, productId) {
         `📝 <b>តម្រូវការ៖</b> <code>${inputType}</code>`,
         `💡 <b>ឧទាហរណ៍៖</b> <code>${exampleInput}</code>`,
         `━━━━━━━━━━━━━━━━━━━━`,
-        `⚠️ <i>សូមប្រាកដថាគណនី/Channel ជា Public មុនពេលផ្ញើ Link។</i>`,
+        `⚠️ <i>សំខាន់៖ សូមប្រាកដថាគណនី/Channel ជា Public មុនពេលផ្ញើ Link និងកុំប្តូរ Username ខណៈកំពុងដំណើរការ!</i>`,
         `👇 <i>សូមផ្ញើ Link ឬ @username របស់អ្នកក្នុងឆាតខាងក្រោម៖</i>`,
       ].join('\n')
     : (lang === 'zh'
@@ -1268,7 +1273,7 @@ export async function startSmmOrder(ctx, productId) {
           `📝 <b>输入类型：</b> <code>${inputType}</code>`,
           `💡 <b>格式示例：</b> <code>${exampleInput}</code>`,
           `━━━━━━━━━━━━━━━━━━━━`,
-          `⚠️ <i>下单前请确认目标频道或主页处于公开状态。</i>`,
+          `⚠️ <i>重要提示：请确认目标频道或主页已设为公开 (Public)，运行期间请勿更改用户名！</i>`,
           `👇 <i>请直接在下方聊天框发送链接或 @用户名：</i>`,
         ].join('\n')
       : [
@@ -1278,7 +1283,7 @@ export async function startSmmOrder(ctx, productId) {
           `📝 <b>Input Type:</b> <code>${inputType}</code>`,
           `💡 <b>Example:</b> <code>${exampleInput}</code>`,
           `━━━━━━━━━━━━━━━━━━━━`,
-          `⚠️ <i>Please ensure your target channel/account/post is Public.</i>`,
+          `⚠️ <i>Important: Ensure your channel/account/post is Public and do NOT change its username while running.</i>`,
           `👇 <i>Type or paste your link directly in the chat below:</i>`,
         ].join('\n'));
 
@@ -1620,6 +1625,7 @@ export async function confirmSmmOrder(ctx, productId, qtyInput) {
     ].join('\n');
 
     await sendOrderNotification(ctx.telegram, smmNotice);
+    checkSupplierBalancesAndAlert(ctx.telegram).catch(() => {});
 
     // 6. Send receipt to customer
     const statusBtnLabel = lang === 'km'
@@ -1833,6 +1839,7 @@ export async function buyDigitalProduct(ctx, productId) {
     ].join('\n');
 
     await sendOrderNotification(ctx.telegram, digitalOrderNotice);
+    checkSupplierBalancesAndAlert(ctx.telegram).catch(() => {});
 
     // 6. Deliver product credentials to customer
     const deliveryBlocks = deliveredList.map((item, idx) => {

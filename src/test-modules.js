@@ -517,6 +517,26 @@ async function runTests() {
   deliveredOtpCache.delete(testPhone);
   console.log(' -> Guaranteed OTP Delivery & Anti-Overwrite Cache OK');
 
+  // 15. Test Auto Low-Balance Alert (< $2.00) & Admin Backup Button
+  console.log('15. Testing Auto Low-Balance Alert & Database Backup Controls:');
+  const { checkSupplierBalancesAndAlert } = await import('../src/utils/monitor.js');
+  let lowBalAlertsSent = [];
+  const mockAlertTg = {
+    sendMessage: async (chatId, text) => { lowBalAlertsSent.push({ chatId, text }); },
+  };
+  const monitorRes = await checkSupplierBalancesAndAlert(mockAlertTg, {
+    force: true,
+    fetchAito: async () => ({ success: true, balance: 1.25 }),
+    fetchTgLion: async () => ({ status: 'ok', balance: '0.90 USD' }),
+  });
+  console.assert(monitorRes.alerts.length === 2, `Detected both low-balance suppliers (< $2.00): ${monitorRes.alerts.length}`);
+  console.assert(lowBalAlertsSent.length === 1 && lowBalAlertsSent[0].text.includes('VersenAuto') && lowBalAlertsSent[0].text.includes('TG-Lion'), 'Sent bilingual low-balance alert to owner');
+
+  const dashKbd = getAdminDashboardKeyboard(0);
+  const hasBackupBtn = dashKbd.reply_markup.inline_keyboard.some((r) => r.some((b) => b.callback_data === 'admin_backup_db'));
+  console.assert(hasBackupBtn, 'Admin Dashboard includes Backup Database (.db) button');
+  console.log(' -> Auto Low-Balance Alert & Database Backup Controls OK');
+
   console.log('\nAll module & profit tests passed successfully! ✅');
 }
 

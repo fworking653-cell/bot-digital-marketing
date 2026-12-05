@@ -60,10 +60,11 @@ export function getAdminDashboardKeyboard(
       Markup.button.callback('📥 Export Orders CSV', 'export_orders'),
     ],
     [
+      Markup.button.callback('💾 Backup Database (.db)', 'admin_backup_db'),
       Markup.button.callback('⚙️ Owner Setup Center', 'admin_owner_setup'),
-      Markup.button.callback('❓ Admin Help', 'admin_help_menu'),
     ],
     [
+      Markup.button.callback('❓ Admin Help', 'admin_help_menu'),
       Markup.button.callback('🏠 Exit to Store Menu', 'menu'),
     ],
   ]);
