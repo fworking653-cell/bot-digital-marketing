@@ -48,7 +48,7 @@ export const config = {
   // AI Tools & Digital Products API (VersenAuto)
   aitoolify: {
     baseUrl: process.env.AITOOLIFY_BASE_URL || 'https://versenauto.autos/api/v1',
-    apiKey: process.env.AITOOLIFY_API_KEY || 'sk_0d07bb32_Hb8yp_2Q8Cm5ihCzB14XY1_FpFXf6yN_',
+    apiKey: process.env.AITOOLIFY_API_KEY || '',
   },
 
   // Store & Brand Info

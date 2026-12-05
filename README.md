@@ -116,7 +116,7 @@ git push -u origin main
    - `ORDER_CHANNEL_ID` = `-1003810203175`
    - `TG_LION_API_KEY` = `your_tglion_api_key`
    - `TG_LION_YOUR_ID` = `your_tglion_user_id`
-   - `AITOOLIFY_API_KEY` = `sk_0d07bb32_Hb8yp_2Q8Cm5ihCzB14XY1_FpFXf6yN_`
+   - `AITOOLIFY_API_KEY` = `your_versenauto_api_key`
    - `BRAND_NAME` = `TG Digital Market`
    - `PROFIT_MARGIN_PERCENT` = `150`
    - `AI_PROFIT_MARGIN_PERCENT` = `75`
