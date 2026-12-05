@@ -475,6 +475,48 @@ async function runTests() {
   activeNumbers.delete(String(testPhotoUser));
   console.log(' -> SMS Waiting Screen & Post-OTP Buy Again Button OK');
 
+  // 14. Test Guaranteed Customer OTP Delivery, HTML Escaping & No-Overwrite Cache
+  console.log('14. Testing Guaranteed OTP Delivery & Anti-Overwrite Cache:');
+  const { deliveredOtpCache } = await import('../src/handlers/sms.js');
+  const testPhone = '+855885016352';
+  activeNumbers.set(String(testPhotoUser), testPhone);
+  deliveredOtpCache.delete(testPhone);
+
+  let editedToUser = null;
+  let repliedToUser = null;
+  let channelLogged = null;
+  let answeredCount = 0;
+
+  // Case A: editMessageText throws error (e.g. message deleted), pass has '<' & '>' HTML chars
+  await fetchSmsCode({
+    from: { id: testPhotoUser, username: 'tester_otp' },
+    callbackQuery: { id: 'cb1' },
+    answerCbQuery: async () => { answeredCount++; throw new Error('already answered'); },
+    editMessageText: async () => { throw new Error('message to edit not found'); },
+    reply: async (txt) => { repliedToUser = txt; },
+    telegram: { sendMessage: async (_cid, txt) => { channelLogged = txt; } },
+  }, async () => ({ status: 'ok', code: '85912', pass: 'p<ss>&123' }));
+
+  console.assert(repliedToUser && repliedToUser.includes('85912'), 'Customer received OTP via reply fallback when editMessageText failed');
+  console.assert(repliedToUser.includes('p&lt;ss&gt;&amp;123'), '2FA password with < & > safely HTML escaped');
+  console.assert(channelLogged && channelLogged.includes('85912'), 'Order channel also received notification');
+
+  // Case B: Subsequent Refresh tap returns "No code" from supplier -> MUST NOT overwrite delivered OTP 85912!
+  editedToUser = null;
+  await fetchSmsCode({
+    from: { id: testPhotoUser, username: 'tester_otp' },
+    callbackQuery: { id: 'cb2' },
+    answerCbQuery: async () => {},
+    editMessageText: async (txt) => { editedToUser = txt; },
+    reply: async () => {},
+    telegram: { sendMessage: async () => {} },
+  }, async () => ({ status: 'error', message: 'No code' }));
+
+  console.assert(editedToUser && editedToUser.includes('85912'), 'Subsequent Refresh keeps delivered OTP 85912 instead of overwriting with No code!');
+  activeNumbers.delete(String(testPhotoUser));
+  deliveredOtpCache.delete(testPhone);
+  console.log(' -> Guaranteed OTP Delivery & Anti-Overwrite Cache OK');
+
   console.log('\nAll module & profit tests passed successfully! ✅');
 }
 

@@ -438,6 +438,21 @@ export async function getRecentOrderForUser(userId) {
   );
 }
 
+export async function saveTelegramOtpToOrder(userId, phoneNumber, code, pass = null) {
+  try {
+    const cleanOtp = pass ? `OTP: ${code} | 2FA: ${pass}` : `OTP: ${code}`;
+    await run(
+      `UPDATE orders SET delivered_data = ?, status = 'completed'
+       WHERE id = (
+         SELECT id FROM orders
+         WHERE user_id = ? AND phone_number = ?
+         ORDER BY id DESC LIMIT 1
+       )`,
+      [cleanOtp, userId, String(phoneNumber)]
+    );
+  } catch {}
+}
+
 export async function getOrdersForUser(userId, limit = 5) {
   return all(
     'SELECT * FROM orders WHERE user_id = ? ORDER BY created_at DESC LIMIT ?',

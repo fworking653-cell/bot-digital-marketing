@@ -96,6 +96,7 @@ export async function showOrders(ctx) {
 
     return `${numIcon} ${flag} <b>${shortCode} Telegram Account</b>\n` +
            `   📱 <code>${num}</code>\n` +
+           (order.delivered_data ? `   🔑 <code>${order.delivered_data}</code>\n` : '') +
            `   💰 <b>${priceWord}:</b> <code>${price}</code> | <b>${statusWord}:</b> ${statusLabel}\n` +
            `   📅 <b>${dateWord}:</b> <code>${formattedDate}</code>`;
   });

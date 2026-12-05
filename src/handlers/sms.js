@@ -14,13 +14,17 @@
 
 import { Markup } from 'telegraf';
 import { config } from '../config/config.js';
-import { getRecentOrderForUser, getUserLanguage } from '../db/index.js';
+import { getRecentOrderForUser, getUserLanguage, saveTelegramOtpToOrder } from '../db/index.js';
 import { fetchSmsVerificationCode } from '../services/tglion.js';
 import { activeNumbers } from '../utils/state.js';
 import { t } from '../utils/i18n.js';
-import { getCountryFlag, getCountryShortCode } from '../utils/formatters.js';
+import { getCountryFlag, getCountryShortCode, escapeHtml } from '../utils/formatters.js';
 import { sendOrderNotification } from '../utils/notifications.js';
 import { getMainInlineKeyboard } from '../keyboards/userKeyboards.js';
+
+// Prevent parallel Refresh races and preserve already-delivered OTPs per phone number
+const activeOtpChecks = new Set();
+export const deliveredOtpCache = new Map();
 
 /**
  * Builds the "🔁 Buy Again" button targeting the exact country of the user's recent Telegram order
@@ -43,128 +47,192 @@ export function buildBuyAgainButton(recentOrder, lang = 'en') {
 /**
  * Handle Telegram Login Code Retrieval
  */
-export async function fetchSmsCode(ctx) {
+export async function fetchSmsCode(ctx, customFetcher = null) {
   const userId = String(ctx.from.id);
   const lang = await getUserLanguage(ctx.from.id);
-  let phoneNumber = activeNumbers.get(userId);
-  const recent = await getRecentOrderForUser(ctx.from.id);
 
-  // If not in active memory, check recent order from database
-  if (!phoneNumber && recent && recent.phone_number) {
-    phoneNumber = recent.phone_number;
-  }
-
-  if (!phoneNumber) {
-    if (ctx.callbackQuery) await ctx.answerCbQuery();
-    const noAccountMsg = lang === 'km'
-      ? 'ℹ️ <b>មិនមានគណនី Telegram សកម្មឡើយ។</b>\n\nសូមជ្រើសរើសទិញគណនី Telegram ពីតារាងផលិតផលជាមុនសិន។'
-      : (lang === 'zh' ? 'ℹ️ <b>未查找到当前处于活动状态的 Telegram 账号。</b>\n\n请先在商城中选购 Telegram 账号。' : 'ℹ️ <b>No active Telegram Account found.</b>\n\nPlease purchase a Telegram Account from the catalog first.');
-
-    await ctx.reply(noAccountMsg, {
-      parse_mode: 'HTML',
-      ...getMainInlineKeyboard(false, lang),
-    });
+  if (activeOtpChecks.has(userId)) {
+    if (ctx.callbackQuery) {
+      await ctx.answerCbQuery('⏳ Checking for code...').catch(() => {});
+    }
     return;
   }
 
-  if (ctx.callbackQuery) {
-    await ctx.answerCbQuery(lang === 'km' ? 'កំពុងឆែកកូដ Telegram...' : (lang === 'zh' ? '正在查询验证码...' : 'Checking for Telegram code...'));
-  }
+  activeOtpChecks.add(userId);
+  const lockTimer = setTimeout(() => activeOtpChecks.delete(userId), 10000);
 
-  const result = await fetchSmsVerificationCode(phoneNumber);
+  try {
+    let phoneNumber = activeNumbers.get(userId);
+    const recent = await getRecentOrderForUser(ctx.from.id);
 
-  if (result.status !== 'ok' || !result.code) {
-    const rawMsg = result.message || result.raw || (lang === 'km' ? 'កំពុងរង់ចាំកូដពីប្រព័ន្ធ...' : (lang === 'zh' ? '正在等待系统接收验证码...' : 'Waiting for Telegram code from provider...'));
+    // If not in active memory, check recent order from database
+    if (!phoneNumber && recent && recent.phone_number) {
+      phoneNumber = recent.phone_number;
+    }
 
-    // While waiting for OTP code, show ONLY Refresh so user cannot accidentally tap Buy Account or Main Menu and lose their screen!
-    const waitingKeyboard = Markup.inlineKeyboard([
-      [Markup.button.callback(t(lang, 'btn_refresh'), 'get_code')],
-    ]);
+    if (!phoneNumber) {
+      if (ctx.callbackQuery) await ctx.answerCbQuery().catch(() => {});
+      const noAccountMsg = lang === 'km'
+        ? 'ℹ️ <b>មិនមានគណនី Telegram សកម្មឡើយ។</b>\n\nសូមជ្រើសរើសទិញគណនី Telegram ពីតារាងផលិតផលជាមុនសិន។'
+        : (lang === 'zh' ? 'ℹ️ <b>未查找到当前处于活动状态的 Telegram 账号。</b>\n\n请先在商城中选购 Telegram 账号。' : 'ℹ️ <b>No active Telegram Account found.</b>\n\nPlease purchase a Telegram Account from the catalog first.');
 
-    const waitingText = [
-      `<b>${t(lang, 'waiting_otp_title')}</b>`,
-      '',
-      `📱 <b>${t(lang, 'account_phone')}:</b> <code>${phoneNumber}</code>`,
-      `ℹ️ <b>Status:</b> ${rawMsg}`,
-      '',
-      `<b>${t(lang, 'otp_time_limit')}</b>`,
-      `${t(lang, 'otp_limit_desc')}`,
-    ].join('\n');
+      await ctx.reply(noAccountMsg, {
+        parse_mode: 'HTML',
+        ...getMainInlineKeyboard(false, lang),
+      });
+      return;
+    }
 
+    // Answer callback query cleanly ONCE at the start (ignore timeout errors)
     if (ctx.callbackQuery) {
-      try {
-        await ctx.editMessageText(waitingText, {
-          parse_mode: 'HTML',
-          ...waitingKeyboard,
-        });
-        await ctx.answerCbQuery(t(lang, 'waiting_otp_title'));
-        return;
-      } catch (err) {
-        // Message content unchanged, notify user via toast without spamming chat
-        await ctx.answerCbQuery('⏳ Still waiting for Telegram code...', { show_alert: false });
-        return;
+      await ctx.answerCbQuery(
+        lang === 'km' ? 'កំពុងឆែកកូដ Telegram...' : (lang === 'zh' ? '正在查询验证码...' : 'Checking for Telegram code...')
+      ).catch(() => {});
+    }
+
+    const fetcher = customFetcher || fetchSmsVerificationCode;
+    let result = await fetcher(phoneNumber);
+
+    // If provider returned no code, check if we already delivered an OTP for this exact phone number
+    // so rapid double-taps on Refresh NEVER overwrite a delivered code back to "No code"!
+    if ((result.status !== 'ok' || !result.code) && deliveredOtpCache.has(String(phoneNumber))) {
+      const cachedOtp = deliveredOtpCache.get(String(phoneNumber));
+      result = {
+        status: 'ok',
+        code: cachedOtp.code,
+        pass: cachedOtp.pass,
+        fromCache: true,
+      };
+    } else if ((result.status !== 'ok' || !result.code) && recent && String(recent.phone_number) === String(phoneNumber) && recent.delivered_data && recent.delivered_data.includes('OTP:')) {
+      const otpMatch = recent.delivered_data.match(/OTP:\s*([^\s|]+)/);
+      const passMatch = recent.delivered_data.match(/2FA:\s*(.+)$/);
+      if (otpMatch) {
+        result = {
+          status: 'ok',
+          code: otpMatch[1].trim(),
+          pass: passMatch ? passMatch[1].trim() : null,
+          fromCache: true,
+        };
       }
     }
 
-    await ctx.reply(waitingText, {
-      parse_mode: 'HTML',
-      ...waitingKeyboard,
-    });
-    return;
-  }
+    if (result.status !== 'ok' || !result.code) {
+      const rawMsg = escapeHtml(result.message || result.raw || (lang === 'km' ? 'កំពុងរង់ចាំកូដពីប្រព័ន្ធ...' : (lang === 'zh' ? '正在等待系统接收验证码...' : 'Waiting for Telegram code from provider...')));
 
-  // Code received successfully!
-  const code = String(result.code);
-  const pass = result.pass ? String(result.pass) : null;
+      // While waiting for OTP code, show ONLY Refresh so user cannot accidentally tap Buy Account or Main Menu and lose their screen!
+      const waitingKeyboard = Markup.inlineKeyboard([
+        [Markup.button.callback(t(lang, 'btn_refresh'), 'get_code')],
+      ]);
 
-  const quickEnterMsg = lang === 'km'
-    ? '⚡ <b>រហ័សឡើង!</b> សូមយកកូដនេះទៅបញ្ចូលក្នុង Telegram របស់អ្នកឥឡូវនេះក្នុងរង្វង់ <b>១ នាទី</b> ដើម្បីចូលប្រើប្រាស់។\n<i>បន្ទាប់ពី Login រួច គណនី Telegram នឹងដំណើរការលើទូរស័ព្ទរបស់អ្នកជាអចិន្ត្រៃយ៍!</i>'
-    : (lang === 'zh'
-      ? '⚡ <b>请尽快操作！</b> 请在 <b>1 分钟内</b> 将此验证码输入至 Telegram 客户端以完成登录。\n<i>登录成功后，该账号将永久保存在您的设备上！</i>'
-      : '⚡ <b>Quick!</b> Enter this code into your Telegram app now within <b>1 minute</b> to complete login.\n<i>Once logged in, the Telegram Account is permanently active on your device!</i>');
+      const waitingText = [
+        `<b>${t(lang, 'waiting_otp_title')}</b>`,
+        '',
+        `📱 <b>${t(lang, 'account_phone')}:</b> <code>${escapeHtml(phoneNumber)}</code>`,
+        `ℹ️ <b>Status:</b> ${rawMsg}`,
+        '',
+        `<b>${t(lang, 'otp_time_limit')}</b>`,
+        `${t(lang, 'otp_limit_desc')}`,
+      ].join('\n');
 
-  const successText = [
-    `<b>${t(lang, 'otp_received_title')}</b>`,
-    '',
-    `📱 <b>${t(lang, 'account_phone')}:</b> <code>${phoneNumber}</code>`,
-    `🔢 <b>${t(lang, 'otp_code')}:</b>`,
-    `👉 <code>${code}</code> <i>(tap to copy)</i>`,
-    pass ? `🔐 <b>2FA Password:</b> <code>${pass}</code>` : '',
-    '',
-    quickEnterMsg,
-  ].filter(Boolean).join('\n');
+      if (ctx.callbackQuery) {
+        try {
+          await ctx.editMessageText(waitingText, {
+            parse_mode: 'HTML',
+            ...waitingKeyboard,
+          });
+          return;
+        } catch {
+          return;
+        }
+      }
 
-  const actionKeyboard = Markup.inlineKeyboard([
-    [Markup.button.callback(t(lang, 'btn_refresh'), 'get_code')],
-    [
-      buildBuyAgainButton(recent, lang),
-      Markup.button.callback(t(lang, 'btn_menu'), 'menu'),
-    ],
-  ]);
-
-  // Notify Order Channel of code delivery
-  const codeNotice = [
-    `🔐 <b>Telegram Login Code Delivered</b>`,
-    `User: @${ctx.from.username || 'unknown'} (<code>${ctx.from.id}</code>)`,
-    `Phone: <code>${phoneNumber}</code>`,
-    `Code: <code>${code}</code>`,
-  ].join('\n');
-
-  await sendOrderNotification(ctx.telegram, codeNotice);
-
-  if (ctx.callbackQuery) {
-    try {
-      await ctx.editMessageText(successText, {
+      await ctx.reply(waitingText, {
         parse_mode: 'HTML',
-        ...actionKeyboard,
+        ...waitingKeyboard,
       });
-      await ctx.answerCbQuery('✅ Login code received!');
       return;
-    } catch {}
-  }
+    }
 
-  await ctx.reply(successText, {
-    parse_mode: 'HTML',
-    ...actionKeyboard,
-  });
+    // Code received successfully!
+    const code = String(result.code).trim();
+    const pass = result.pass ? String(result.pass).trim() : null;
+
+    // Cache immediately & persist to DB so it can never be lost or overwritten by "No code"
+    deliveredOtpCache.set(String(phoneNumber), { code, pass, receivedAt: Date.now() });
+    await saveTelegramOtpToOrder(ctx.from.id, phoneNumber, code, pass);
+
+    const safePhone = escapeHtml(phoneNumber);
+    const safeCode = escapeHtml(code);
+    const safePass = pass ? escapeHtml(pass) : null;
+
+    const quickEnterMsg = lang === 'km'
+      ? '⚡ <b>រហ័សឡើង!</b> សូមយកកូដនេះទៅបញ្ចូលក្នុង Telegram របស់អ្នកឥឡូវនេះក្នុងរង្វង់ <b>១ នាទី</b> ដើម្បីចូលប្រើប្រាស់។\n<i>បន្ទាប់ពី Login រួច គណនី Telegram នឹងដំណើរការលើទូរស័ព្ទរបស់អ្នកជាអចិន្ត្រៃយ៍!</i>'
+      : (lang === 'zh'
+        ? '⚡ <b>请尽快操作！</b> 请在 <b>1 分钟内</b> 将此验证码输入至 Telegram 客户端以完成登录。\n<i>登录成功后，该账号将永久保存在您的设备上！</i>'
+        : '⚡ <b>Quick!</b> Enter this code into your Telegram app now within <b>1 minute</b> to complete login.\n<i>Once logged in, the Telegram Account is permanently active on your device!</i>');
+
+    const successText = [
+      `<b>${t(lang, 'otp_received_title')}</b>`,
+      '',
+      `📱 <b>${t(lang, 'account_phone')}:</b> <code>${safePhone}</code>`,
+      `🔢 <b>${t(lang, 'otp_code')}:</b>`,
+      `👉 <code>${safeCode}</code> <i>(tap to copy)</i>`,
+      safePass ? `🔐 <b>2FA Password:</b> <code>${safePass}</code>` : '',
+      '',
+      quickEnterMsg,
+    ].filter(Boolean).join('\n');
+
+    const actionKeyboard = Markup.inlineKeyboard([
+      [Markup.button.callback(t(lang, 'btn_refresh'), 'get_code')],
+      [
+        buildBuyAgainButton(recent, lang),
+        Markup.button.callback(t(lang, 'btn_menu'), 'menu'),
+      ],
+    ]);
+
+    // 1. ALWAYS deliver to the customer FIRST (with guaranteed fallback if editMessageText or HTML fails)
+    let deliveredToCustomer = false;
+    if (ctx.callbackQuery) {
+      try {
+        await ctx.editMessageText(successText, {
+          parse_mode: 'HTML',
+          ...actionKeyboard,
+        });
+        deliveredToCustomer = true;
+      } catch (editErr) {
+        console.warn(`editMessageText failed for OTP to user ${userId}, falling back to reply:`, editErr?.message);
+      }
+    }
+
+    if (!deliveredToCustomer) {
+      try {
+        await ctx.reply(successText, {
+          parse_mode: 'HTML',
+          ...actionKeyboard,
+        });
+        deliveredToCustomer = true;
+      } catch (replyErr) {
+        console.error(`HTML reply failed for OTP to user ${userId}, sending plain text fallback:`, replyErr?.message);
+        const plainText = `🎉 Telegram Login Code: ${code}\nPhone: ${phoneNumber}${pass ? `\n2FA Password: ${pass}` : ''}`;
+        await ctx.reply(plainText, { ...actionKeyboard });
+        deliveredToCustomer = true;
+      }
+    }
+
+    // 2. Only notify Order Channel if this is a fresh live fetch (avoid duplicate channel spam when user re-taps Refresh)
+    if (!result.fromCache) {
+      const codeNotice = [
+        `🔐 <b>Telegram Login Code Delivered</b>`,
+        `User: @${escapeHtml(ctx.from.username || 'unknown')} (<code>${ctx.from.id}</code>)`,
+        `Phone: <code>${safePhone}</code>`,
+        `Code: <code>${safeCode}</code>`,
+        safePass ? `2FA: <code>${safePass}</code>` : '',
+      ].filter(Boolean).join('\n');
+
+      await sendOrderNotification(ctx.telegram, codeNotice);
+    }
+  } finally {
+    clearTimeout(lockTimer);
+    activeOtpChecks.delete(userId);
+  }
 }
