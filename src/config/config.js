@@ -37,6 +37,7 @@ export const config = {
   orderChannelId: process.env.ORDER_CHANNEL_ID || '-1003810203175',
   paymentGroupId: process.env.PAYMENT_GROUP_ID ? Number(process.env.PAYMENT_GROUP_ID) : null,
   autoTopupApproval: String(process.env.AUTO_TOPUP_APPROVAL || 'false').toLowerCase() === 'true' || process.env.AUTO_TOPUP_APPROVAL === '1',
+  maintenanceMode: false,
 
   // TG-Lion API
   tgLion: {
@@ -256,6 +257,16 @@ export async function toggleAutoTopup(persist = true) {
   return config.autoTopupApproval;
 }
 
+export async function toggleMaintenanceMode(persist = true) {
+  const nextValue = !config.maintenanceMode;
+  if (persist) {
+    const { setSystemSetting } = await import('../db/index.js');
+    await setSystemSetting('maintenance_mode', nextValue ? 'true' : 'false');
+  }
+  config.maintenanceMode = nextValue;
+  return config.maintenanceMode;
+}
+
 const BRAND_TO_ENV_MAP = {
   brand_name: 'BRAND_NAME',
   brand_tagline: 'BRAND_TAGLINE',
@@ -334,6 +345,8 @@ export function applyPersistedSettings(settingsList = []) {
       config.pricing.smmCustomerMaxPrice = Number(item.value);
     } else if (item.key === 'auto_topup_approval') {
       config.autoTopupApproval = item.value === 'true' || item.value === '1';
+    } else if (item.key === 'maintenance_mode') {
+      config.maintenanceMode = item.value === 'true' || item.value === '1';
     } else {
       setBrandSetting(item.key, item.value, false);
     }

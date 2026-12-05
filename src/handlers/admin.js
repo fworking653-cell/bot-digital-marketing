@@ -24,6 +24,7 @@ import {
   setSmmCustomerPriceLimit,
   setBrandSetting,
   toggleAutoTopup,
+  toggleMaintenanceMode,
 } from '../config/config.js';
 import {
   getOrderSummary,
@@ -119,6 +120,7 @@ export async function showAdminDashboard(ctx) {
     `• <b>🗳️ Social Media Margin:</b> <code>${config.pricing.smmProfitMarginPercent}%</code> (Max Rate: ${smmLimitText})`,
     `• <b>📱 Telegram Margin:</b> <code>${config.pricing.profitMarginPercent}%</code> (Cap: ${limitText})`,
     `• <b>Auto-Approve:</b> ${config.autoTopupApproval ? '🟢 Enabled' : '🔴 Manual Review'}`,
+    `• <b>Maintenance:</b> ${config.maintenanceMode ? '🔴 ON (Customers blocked)' : '🟢 OFF (Store open)'}`,
     `• <b>Bank Info:</b> <code>${config.payment.abaAccountId}</code> (${config.payment.bankAccountName})`,
     '────────────────────────',
     `👇 <i>Select any quick action button below to manage your store:</i>`,
@@ -131,7 +133,8 @@ export async function showAdminDashboard(ctx) {
     config.pricing.customerMaxPrice,
     config.pricing.aiProfitMarginPercent,
     config.pricing.aiCustomerMaxPrice,
-    config.pricing.smmProfitMarginPercent
+    config.pricing.smmProfitMarginPercent,
+    config.maintenanceMode
   );
 
   if (ctx.callbackQuery) {
@@ -590,6 +593,33 @@ export async function toggleAutoTopupAction(ctx) {
     parse_mode: 'HTML',
     ...getAdminDashboardKeyboard(),
   });
+}
+
+export async function toggleMaintenanceModeAction(ctx) {
+  if (!isAdminUser(ctx)) return;
+
+  try {
+    const enabled = await toggleMaintenanceMode();
+    if (ctx.callbackQuery) {
+      await ctx.answerCbQuery(
+        `🛠️ Maintenance mode is now ${enabled ? 'ON' : 'OFF'}.`,
+        { show_alert: true }
+      );
+      return showAdminDashboard(ctx);
+    }
+
+    await ctx.reply(`🛠️ <b>Maintenance mode is now ${enabled ? 'ON' : 'OFF'}.</b>`, {
+      parse_mode: 'HTML',
+      ...getAdminDashboardKeyboard(),
+    });
+  } catch (err) {
+    console.error('Failed to toggle maintenance mode:', err);
+    if (ctx.callbackQuery) {
+      await ctx.answerCbQuery('Could not update maintenance mode. Please try again.', { show_alert: true });
+    } else {
+      await ctx.reply('Could not update maintenance mode. Please try again.');
+    }
+  }
 }
 
 /**

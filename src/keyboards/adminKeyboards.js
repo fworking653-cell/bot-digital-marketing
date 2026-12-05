@@ -28,11 +28,13 @@ export function getAdminDashboardKeyboard(
   currentLimit = config.pricing.customerMaxPrice,
   currentAiProfit = config.pricing.aiProfitMarginPercent,
   currentAiLimit = config.pricing.aiCustomerMaxPrice,
-  currentSmmProfit = config.pricing.smmProfitMarginPercent
+  currentSmmProfit = config.pricing.smmProfitMarginPercent,
+  maintenanceMode = config.maintenanceMode
 ) {
   const pendingLabel = pendingCount > 0 ? `⏳ Pending Top-ups (${pendingCount})` : '⏳ Pending Top-ups (0)';
   const autoLabel = autoApprove ? '⚡ Auto-Approve: 🟢 ON' : '⚡ Auto-Approve: 🔴 OFF';
   const limitLabel = currentLimit > 0 ? `⚙️ Cap: ${formatCurrency(currentLimit)}` : '⚙️ Cap: No Limit';
+  const maintenanceLabel = maintenanceMode ? '🛠️ Maintenance: 🔴 ON' : '🛠️ Maintenance: 🟢 OFF';
 
   return Markup.inlineKeyboard([
     [
@@ -51,6 +53,7 @@ export function getAdminDashboardKeyboard(
       Markup.button.callback(pendingLabel, 'admin_pending_requests'),
       Markup.button.callback(autoLabel, 'admin_toggle_auto_topup'),
     ],
+    [Markup.button.callback(maintenanceLabel, 'admin_toggle_maintenance')],
     [
       Markup.button.callback('👥 User Manager', 'admin_users'),
       Markup.button.callback('🔍 Search User', 'admin_search_user_prompt'),

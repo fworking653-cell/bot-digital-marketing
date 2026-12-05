@@ -1,5 +1,6 @@
-import { config, setProfitMargin, setCustomerPriceLimit } from '../src/config/config.js';
-import { initDb, getWallet, adjustWallet, recordOrder, getOrdersForUser, getFinancialSummary, getUserBanStatus, setUserBanStatus } from '../src/db/index.js';
+import { config, applyPersistedSettings, setProfitMargin, setCustomerPriceLimit, toggleMaintenanceMode } from '../src/config/config.js';
+import { initDb, getWallet, adjustWallet, recordOrder, getOrdersForUser, getFinancialSummary, getUserBanStatus, setUserBanStatus, getSystemSetting } from '../src/db/index.js';
+import { authMiddleware } from '../src/middleware/auth.js';
 import { getCountryFlag, getCountryShortCode, getCountryFullName, formatCurrency, calculateCustomerPrice, normalizePrice, formatStock } from '../src/utils/formatters.js';
 import { getPersistentReplyKeyboard, getMainInlineKeyboard, getCountriesPaginationKeyboard } from '../src/keyboards/userKeyboards.js';
 import { getAdminDashboardKeyboard, getProfitReportKeyboard, getAdminProfitKeyboard } from '../src/keyboards/adminKeyboards.js';
@@ -551,7 +552,51 @@ async function runTests() {
   const dashKbd = getAdminDashboardKeyboard(0);
   const hasBackupBtn = dashKbd.reply_markup.inline_keyboard.some((r) => r.some((b) => b.callback_data === 'admin_backup_db'));
   console.assert(hasBackupBtn, 'Admin Dashboard includes Backup Database (.db) button');
+  const hasMaintenanceBtn = dashKbd.reply_markup.inline_keyboard.some((r) =>
+    r.some((b) => b.callback_data === 'admin_toggle_maintenance' && b.text.includes('Maintenance:'))
+  );
+  console.assert(hasMaintenanceBtn, 'Admin Dashboard includes Maintenance toggle');
   console.log(' -> Auto Low-Balance Alert & Database Backup Controls OK');
+
+  // 16. Test persisted maintenance mode and customer blocking
+  console.log('16. Testing Maintenance Mode Persistence & Customer Blocking:');
+  const originalMaintenanceMode = config.maintenanceMode;
+  const enabledMaintenanceMode = await toggleMaintenanceMode();
+  console.assert(
+    enabledMaintenanceMode === !originalMaintenanceMode
+      && (await getSystemSetting('maintenance_mode')) === String(!originalMaintenanceMode),
+    'Maintenance mode changes are persisted'
+  );
+  const restoredMaintenanceMode = await toggleMaintenanceMode();
+  console.assert(restoredMaintenanceMode === originalMaintenanceMode, 'Toggling maintenance mode restores its previous state');
+
+  applyPersistedSettings([{ key: 'maintenance_mode', value: 'true' }]);
+  console.assert(config.maintenanceMode, 'Persisted maintenance setting is restored during startup');
+  let maintenanceNotice = '';
+  let maintenanceNextCalled = false;
+  await authMiddleware({
+    from: { id: 123456789, language_code: 'km' },
+    chat: { type: 'private' },
+    message: { text: '/start' },
+    reply: async (text) => { maintenanceNotice = text; },
+  }, async () => { maintenanceNextCalled = true; });
+  console.assert(!maintenanceNextCalled && maintenanceNotice.includes('ថែទាំ'), 'Maintenance mode blocks customer messages with a notice');
+
+  const savedAdminChatIds = [...config.adminChatIds];
+  const maintenanceAdminId = 99880011;
+  config.adminChatIds.push(maintenanceAdminId);
+  let adminNextCalled = false;
+  await authMiddleware({
+    from: { id: maintenanceAdminId },
+    chat: { type: 'private' },
+    message: { text: '/admin' },
+    reply: async () => {},
+  }, async () => { adminNextCalled = true; });
+  console.assert(adminNextCalled, 'Admins can still use the bot during maintenance');
+  config.adminChatIds.splice(0, config.adminChatIds.length, ...savedAdminChatIds);
+
+  config.maintenanceMode = originalMaintenanceMode;
+  console.log(' -> Maintenance Mode Persistence & Customer Blocking OK');
 
   console.log('\nAll module & profit tests passed successfully! ✅');
 }

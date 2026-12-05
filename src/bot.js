@@ -45,6 +45,7 @@ import {
   promptCustomSmmLimit,
   showSmmStockInspector,
   toggleAutoTopupAction,
+  toggleMaintenanceModeAction,
   promptCustomProfit,
   promptCustomLimit,
   showProfitReport,
@@ -345,6 +346,7 @@ bot.action('admin_help_menu', showAdminHelp);
 bot.action('export_orders', exportCsv);
 bot.action('admin_backup_db', backupDatabase);
 bot.action('admin_toggle_auto_topup', toggleAutoTopupAction);
+bot.action('admin_toggle_maintenance', toggleMaintenanceModeAction);
 bot.action('admin_custom_profit_prompt', promptCustomProfit);
 bot.action('admin_custom_limit_prompt', promptCustomLimit);
 bot.action('admin_profit_menu', showProfitMenu);

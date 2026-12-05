@@ -24,6 +24,22 @@ export async function authMiddleware(ctx, next) {
     return next();
   }
 
+  if (config.maintenanceMode && ctx.chat?.type === 'private' && !isAdminUser(ctx)) {
+    const language = (ctx.from.language_code || '').toLowerCase();
+    const message = language.startsWith('km')
+      ? '🛠️ ហាងកំពុងថែទាំបណ្តោះអាសន្ន។ សូមសាកល្បងម្តងទៀតពេលក្រោយ។'
+      : (language.startsWith('zh')
+        ? '🛠️ 商店正在进行临时维护，请稍后再试。'
+        : '🛠️ The store is temporarily under maintenance. Please try again later.');
+
+    if (ctx.callbackQuery) {
+      await ctx.answerCbQuery(message, { show_alert: true });
+    } else if (ctx.message) {
+      await ctx.reply(message);
+    }
+    return;
+  }
+
   // Check ban status
   const banStatus = await getUserBanStatus(ctx.from.id);
   if (banStatus.is_banned) {

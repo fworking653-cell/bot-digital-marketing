@@ -169,6 +169,8 @@ git push origin main
 - Render / Railway automatically detects the push, runs `npm install`, and deploys the new version within 60 seconds.
 - **Zero manual restarts needed!**
 
+To pause customer interactions before an update, open `/admin` and turn **Maintenance** ON. Non-admin users in private chats will see a temporary maintenance notice while admins can still use the bot controls. Turn it OFF after the deployment is ready. This setting is stored in SQLite, so on Railway it survives redeploys only when `data/bot.db` is on a persistent volume.
+
 ---
 
 ## 🧪 Testing
