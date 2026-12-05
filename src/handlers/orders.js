@@ -13,12 +13,11 @@
 
 import { Markup } from 'telegraf';
 import { getOrdersForUser, getUserLanguage } from '../db/index.js';
-import { getCountryFlag, getCountryShortCode, formatCurrency } from '../utils/formatters.js';
+import { getCountryFlag, getCountryShortCode, formatCurrency, escapeHtml } from '../utils/formatters.js';
 import { t } from '../utils/i18n.js';
-import { getMainInlineKeyboard } from '../keyboards/userKeyboards.js';
 
 /**
- * Handle Order History Display (Last 5 Numbers)
+ * Handle Order History Display (Sleek Card Layout — Last 5 Orders)
  */
 export async function showOrders(ctx) {
   const userId = ctx.from.id;
@@ -26,95 +25,137 @@ export async function showOrders(ctx) {
   const orders = await getOrdersForUser(userId, 5);
 
   if (!orders.length) {
-    const emptyTitle = lang === 'km' ? '📜 ប្រវត្តិបញ្ជាទិញ (៥ លើកចុងក្រោយ)' : (lang === 'zh' ? '📜 历史购买记录 (最近5条)' : '📜 PURCHASE HISTORY (LAST 5 NUMBERS)');
-    const emptyDesc = lang === 'km' ? 'ℹ️ អ្នកមិនទាន់បានទិញគណនី Telegram ណាមួយនៅឡើយទេ។' : (lang === 'zh' ? 'ℹ️ 您尚未购买过任何 Telegram 账号。' : 'ℹ️ You haven\'t purchased any Telegram accounts yet.');
-    const emptyHint = lang === 'km' ? '👇 ចុចខាងក្រោមដើម្បីជ្រើសរើសប្រទេស និងទិញគណនីដំបូងរបស់អ្នក៖' : (lang === 'zh' ? '👇 点击下方按钮浏览国家并购买您的首个账号：' : '👇 Tap below to browse our catalog and get your first account:');
+    const emptyTitle = lang === 'km'
+      ? '📜 <b>ប្រវត្តិបញ្ជាទិញ • មិនទាន់មានទិន្នន័យ</b>'
+      : (lang === 'zh' ? '📜 <b>订单历史记录 • 暂无订单</b>' : '📜 <b>ORDER HISTORY • NO ORDERS YET</b>');
+    const emptyDesc = lang === 'km'
+      ? 'ℹ️ អ្នកមិនទាន់មានប្រវត្តិទិញគណនី Telegram, គណនី AI ឬសេវា Social Media នៅឡើយទេ។'
+      : (lang === 'zh' ? 'ℹ️ 您还没有任何账号或社交媒体服务的购买记录。' : 'ℹ️ You have no Telegram, AI Account, or Social Media orders yet.');
+    const emptyHint = lang === 'km'
+      ? '👇 <i>ចុចប៊ូតុងខាងក្រោមដើម្បីចាប់ផ្តើមទិញឥឡូវនេះ៖</i>'
+      : (lang === 'zh' ? '👇 <i>点击下方按钮立即浏览商城：</i>' : '👇 <i>Tap below to browse our store and place your first order:</i>');
 
     const emptyText = [
-      `<b>${emptyTitle}</b>`,
-      `━━━━━━━━━━━━━━━━━━━━`,
-      `<i>${emptyDesc}</i>`,
+      emptyTitle,
       '',
-      `<i>${emptyHint}</i>`,
+      `<blockquote>${emptyDesc}</blockquote>`,
+      '',
+      emptyHint,
     ].join('\n');
 
     const emptyKeyboard = Markup.inlineKeyboard([
-      [Markup.button.callback(t(lang, 'btn_back'), 'menu')],
+      [
+        Markup.button.callback(t(lang, 'btn_buy_tg'), 'countries'),
+        Markup.button.callback(t(lang, 'btn_buy_ai'), 'digital_categories'),
+      ],
+      [Markup.button.callback(t(lang, 'btn_menu'), 'menu')],
     ]);
 
     if (ctx.callbackQuery) {
       try {
-        await ctx.editMessageText(emptyText, {
-          parse_mode: 'HTML',
-          ...emptyKeyboard,
-        });
-        await ctx.answerCbQuery();
+        await ctx.editMessageText(emptyText, { parse_mode: 'HTML', ...emptyKeyboard });
+        await ctx.answerCbQuery().catch(() => {});
         return;
       } catch {}
     }
 
-    await ctx.reply(emptyText, {
-      parse_mode: 'HTML',
-      ...emptyKeyboard,
-    });
+    await ctx.reply(emptyText, { parse_mode: 'HTML', ...emptyKeyboard });
     return;
   }
 
   const numberEmojis = ['1️⃣', '2️⃣', '3️⃣', '4️⃣', '5️⃣'];
 
-  const orderLines = orders.map((order, idx) => {
+  const orderCards = orders.map((order, idx) => {
     const numIcon = numberEmojis[idx] || `${idx + 1}️⃣`;
     const price = order.price ? formatCurrency(order.price) : '$0.00';
+    const isDone = order.status === 'paid_and_ready' || order.status === 'active' || order.status === 'completed';
     const statusLabel = lang === 'km'
-      ? (order.status === 'paid_and_ready' || order.status === 'active' || order.status === 'completed' ? '🟢 បានផ្ញើរួចរាល់' : '⏳ កំពុងដំណើរការ')
+      ? (isDone ? '🟢 រួចរាល់' : '⏳ កំពុងដំណើរការ')
       : (lang === 'zh'
-        ? (order.status === 'paid_and_ready' || order.status === 'active' || order.status === 'completed' ? '🟢 已完成交付' : '⏳ 处理中')
-        : (order.status === 'paid_and_ready' || order.status === 'active' || order.status === 'completed' ? '🟢 Ready / Delivered' : '⏳ Processing'));
-    const priceWord = lang === 'km' ? 'តម្លៃ' : (lang === 'zh' ? '价格' : 'Price');
-    const statusWord = lang === 'km' ? 'ស្ថានភាព' : (lang === 'zh' ? '状态' : 'Status');
-    const dateWord = lang === 'km' ? 'កាលបរិច្ឆេទ' : (lang === 'zh' ? '日期' : 'Date');
+        ? (isDone ? '🟢 已交付' : '⏳ 处理中')
+        : (isDone ? '🟢 Delivered' : '⏳ Processing'));
     const formattedDate = order.created_at ? order.created_at.replace('T', ' ').slice(0, 16) : 'Recent';
 
     if (order.delivery_type === 'smm_order') {
-      return `${numIcon} 🗳️ <b>${order.product_name}</b>\n` +
-             `   🔖 <b>Ref:</b> <code>${order.phone_number || 'N/A'}</code>\n` +
-             (order.delivered_data ? `   🔗 <code>${order.delivered_data}</code>\n` : '') +
-             `   💰 <b>${priceWord}:</b> <code>${price}</code> | <b>${statusWord}:</b> ${statusLabel}\n` +
-             `   📅 <b>${dateWord}:</b> <code>${formattedDate}</code>`;
+      // Split stored "https://... | Qty: 556" cleanly so the link is tap-to-copy on its own line
+      const rawDelivered = String(order.delivered_data || '');
+      const cleanLink = escapeHtml(rawDelivered.split('| Qty:')[0].trim());
+      const refCode = escapeHtml(order.phone_number || 'N/A');
+      const prodTitle = escapeHtml(order.product_name || 'Social Media Service');
+
+      return [
+        `<blockquote>${numIcon} 🗳️ <b>${prodTitle}</b>`,
+        `🔖 <code>${refCode}</code>  •  💰 <b>${price}</b>`,
+        cleanLink ? `🔗 <code>${cleanLink}</code>` : '',
+        `📅 <code>${formattedDate}</code>  •  ${statusLabel}</blockquote>`,
+      ].filter(Boolean).join('\n');
     }
 
     if (order.delivery_type === 'digital_product' || order.product_name) {
-      return `${numIcon} 💎 <b>${order.product_name}</b>\n` +
-             (order.delivered_data ? `   🔑 <code>${order.delivered_data}</code>\n` : '') +
-             `   💰 <b>${priceWord}:</b> <code>${price}</code> | <b>${statusWord}:</b> ${statusLabel}\n` +
-             `   📅 <b>${dateWord}:</b> <code>${formattedDate}</code>`;
+      const prodTitle = escapeHtml(order.product_name || 'AI Digital Account');
+      const delivered = order.delivered_data ? escapeHtml(order.delivered_data) : '';
+      const refCode = order.phone_number ? `🔖 <code>${escapeHtml(order.phone_number)}</code>  •  ` : '';
+
+      return [
+        `<blockquote>${numIcon} 💎 <b>${prodTitle}</b>`,
+        `${refCode}💰 <b>${price}</b>`,
+        delivered ? `🔑 <code>${delivered}</code>` : '',
+        `📅 <code>${formattedDate}</code>  •  ${statusLabel}</blockquote>`,
+      ].filter(Boolean).join('\n');
     }
 
     const shortCode = getCountryShortCode(order.country_code, order.country_name);
     const flag = getCountryFlag(shortCode);
-    const num = order.phone_number || 'N/A';
+    const num = escapeHtml(order.phone_number || 'N/A');
+    const deliveredOtp = order.delivered_data ? escapeHtml(order.delivered_data) : '';
 
-    return `${numIcon} ${flag} <b>${shortCode} Telegram Account</b>\n` +
-           `   📱 <code>${num}</code>\n` +
-           (order.delivered_data ? `   🔑 <code>${order.delivered_data}</code>\n` : '') +
-           `   💰 <b>${priceWord}:</b> <code>${price}</code> | <b>${statusWord}:</b> ${statusLabel}\n` +
-           `   📅 <b>${dateWord}:</b> <code>${formattedDate}</code>`;
+    return [
+      `<blockquote>${numIcon} ${flag} <b>${shortCode} Telegram Account</b>`,
+      `📱 <code>${num}</code>  •  💰 <b>${price}</b>`,
+      deliveredOtp ? `🔑 <code>${deliveredOtp}</code>` : '',
+      `📅 <code>${formattedDate}</code>  •  ${statusLabel}</blockquote>`,
+    ].filter(Boolean).join('\n');
   });
 
   const headerTitle = lang === 'km'
-    ? `📜 <b>ប្រវត្តិបញ្ជាទិញ (គណនី ${orders.length} ចុងក្រោយ)</b>`
-    : (lang === 'zh' ? `📜 <b>购买历史记录 (最近 ${orders.length} 条)</b>` : `📜 <b>PURCHASE HISTORY (LAST ${orders.length} NUMBERS)</b>`);
+    ? `📜 <b>ប្រវត្តិបញ្ជាទិញ • ${orders.length} លើកចុងក្រោយ</b>`
+    : (lang === 'zh'
+      ? `📜 <b>订单记录 • 最近 ${orders.length} 笔</b>`
+      : `📜 <b>ORDER HISTORY • LAST ${orders.length} ORDERS</b>`);
+
+  const copyHint = lang === 'km'
+    ? `💡 <i>ចុចលើលេខទូរស័ព្ទ, Link ឬកូដខាងលើដើម្បីចម្លងភ្លាមៗ។</i>`
+    : (lang === 'zh'
+      ? `💡 <i>点击上方链接、号码或密钥即可一键复制。</i>`
+      : `💡 <i>Tap any link, phone, or code above to copy instantly.</i>`);
 
   const text = [
     headerTitle,
-    `━━━━━━━━━━━━━━━━━━━━`,
-    orderLines.join('\n\n'),
-    `━━━━━━━━━━━━━━━━━━━━`,
+    '',
+    orderCards.join('\n\n'),
+    '',
+    copyHint,
   ].join('\n');
 
-  const keyboard = Markup.inlineKeyboard([
-    [Markup.button.callback(t(lang, 'btn_back'), 'menu')],
+  const btnRows = [];
+  const latestSmm = orders.find((o) => o.delivery_type === 'smm_order' && o.phone_number && o.phone_number.startsWith('ORD-'));
+  if (latestSmm) {
+    const checkStatusLabel = lang === 'km'
+      ? `🔍 ពិនិត្យស្ថានភាព (${latestSmm.phone_number})`
+      : (lang === 'zh' ? `🔍 查询订单进度 (${latestSmm.phone_number})` : `🔍 Check SMM Status (${latestSmm.phone_number})`);
+    btnRows.push([Markup.button.callback(checkStatusLabel, `smm_status:${latestSmm.phone_number}`)]);
+  }
+
+  btnRows.push([
+    Markup.button.callback(t(lang, 'btn_refresh'), 'my_orders'),
+    Markup.button.callback(t(lang, 'btn_continue_shopping'), 'store_categories'),
   ]);
+  btnRows.push([
+    Markup.button.callback(t(lang, 'btn_back'), 'wallet'),
+    Markup.button.callback(t(lang, 'btn_menu'), 'menu'),
+  ]);
+
+  const keyboard = Markup.inlineKeyboard(btnRows);
 
   if (ctx.callbackQuery) {
     try {
@@ -122,7 +163,7 @@ export async function showOrders(ctx) {
         parse_mode: 'HTML',
         ...keyboard,
       });
-      await ctx.answerCbQuery();
+      await ctx.answerCbQuery().catch(() => {});
       return;
     } catch {}
   }
