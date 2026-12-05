@@ -77,15 +77,17 @@ export const MESSAGES = {
     choose_option: '👇 <i>Choose an option below to get started:</i>',
 
     // Account / Wallet Dashboard
-    account_title: '👤 MY ACCOUNT & SPENDING DASHBOARD',
+    account_title: '👤 MY ACCOUNT • VIP PROFILE',
     account_customer: 'Customer',
     account_id: 'Account ID',
     account_joined: 'Member Since',
     account_balance: 'Wallet Balance',
-    account_spent: 'Total Money Spent',
-    account_orders: 'Accounts Purchased',
+    account_spent: 'Total Spent',
+    account_orders: 'Total Orders',
     account_deposits: 'Total Deposited',
-    account_note: '💡 <i>Your balance is used to instantly purchase ready-to-use Telegram accounts.</i>',
+    account_activity: 'Spending & Activity',
+    account_tier: 'Status',
+    account_note: '⚡ <i>Instant 24/7 delivery for Telegram Accounts, AI Tools & Social Media Services.</i>',
 
     // Top Up Flow
     topup_title: '💸 TOP UP WALLET',
@@ -210,15 +212,17 @@ export const MESSAGES = {
     choose_option: '👇 <i>សូមជ្រើសរើសជម្រើសខាងក្រោមដើម្បីចាប់ផ្តើម៖</i>',
 
     // Account / Wallet Dashboard
-    account_title: '👤 ព័ត៌មានគណនី & ស្ថិតិនៃការប្រើប្រាស់',
+    account_title: '👤 គណនីរបស់ខ្ញុំ • ព័ត៌មាន VIP',
     account_customer: 'អតិថិជន',
-    account_id: 'លេខសម្គាល់គណនី (ID)',
-    account_joined: 'កាលបរិច្ឆេទចុះឈ្មោះ',
+    account_id: 'លេខសម្គាល់ (ID)',
+    account_joined: 'ចុះឈ្មោះថ្ងៃ',
     account_balance: 'សមតុល្យកាបូប',
-    account_spent: 'ទឹកប្រាក់ដែលបានចំណាយសរុប',
-    account_orders: 'ចំនួនគណនីដែលបានទិញ',
-    account_deposits: 'ចំនួនទឹកប្រាក់ដែលបានបញ្ចូល',
-    account_note: '💡 <i>សមតុល្យរបស់អ្នកត្រូវបានប្រើដើម្បីទិញគណនី Telegram បានភ្លាមៗ។</i>',
+    account_spent: 'ចំណាយសរុប',
+    account_orders: 'ការបញ្ជាទិញសរុប',
+    account_deposits: 'បានបញ្ចូលសរុប',
+    account_activity: 'ស្ថិតិចំណាយ & សកម្មភាព',
+    account_tier: 'កម្រិតសមាជិក',
+    account_note: '⚡ <i>ទិញភ្លាមទទួលបានភ្លាម ២៤/៧ សម្រាប់គណនី Telegram, គណនី AI & សេវា Social Media។</i>',
 
     // Top Up Flow
     topup_title: '💸 បញ្ចូលសមតុល្យកាបូប',
@@ -343,15 +347,17 @@ export const MESSAGES = {
     choose_option: '👇 <i>请在下方选择服务开始使用：</i>',
 
     // Account / Wallet Dashboard
-    account_title: '👤 我的账户与消费统计',
-    account_customer: '客户姓名',
+    account_title: '👤 我的账户 • VIP 会员中心',
+    account_customer: '客户名称',
     account_id: '账户 ID',
-    account_joined: '注册时间',
+    account_joined: '加入时间',
     account_balance: '钱包余额',
-    account_spent: '累计消费金额',
-    account_orders: '已购账号总数',
-    account_deposits: '累计充值金额',
-    account_note: '💡 <i>您的账户余额可用于随时即时购买 Telegram 账号。</i>',
+    account_spent: '累计消费',
+    account_orders: '订单总数',
+    account_deposits: '累计充值',
+    account_activity: '消费与活跃统计',
+    account_tier: '会员等级',
+    account_note: '⚡ <i>支持 24/7 全自动发货：Telegram 账号、AI 工具账号与社交媒体推广服务。</i>',
 
     // Top Up Flow
     topup_title: '💸 钱包余额充值',

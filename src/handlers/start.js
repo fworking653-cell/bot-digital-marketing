@@ -15,7 +15,7 @@
 import { config } from '../config/config.js';
 import { getWallet, getUserLanguage, setUserLanguage, hasUserChosenLanguage } from '../db/index.js';
 import { isAdminUser } from '../middleware/auth.js';
-import { formatCurrency } from '../utils/formatters.js';
+import { formatCurrency, escapeHtml } from '../utils/formatters.js';
 import { t, getLanguageKeyboard, getFirstTimeLanguageKeyboard } from '../utils/i18n.js';
 import { clearUserDepositState } from '../utils/state.js';
 import {
@@ -127,24 +127,25 @@ export async function showWelcomeScreen(ctx) {
   const isAdmin = isAdminUser(ctx);
   const lang = await getUserLanguage(ctx.from.id);
 
+  const safeName = escapeHtml(ctx.from.first_name || 'Customer');
   const userGreeting = ctx.from.username
-    ? `<b>${ctx.from.first_name || 'Customer'}</b> (@${ctx.from.username})`
-    : `<b>${ctx.from.first_name || 'Customer'}</b>`;
+    ? `<b>${safeName}</b> (@${escapeHtml(ctx.from.username)})`
+    : `<b>${safeName}</b>`;
 
   const welcomeText = [
-    `⚡ <b>${t(lang, 'welcome_header')} ${config.brand.name.toUpperCase()}</b> ⚡`,
+    `⚡ <b>${t(lang, 'welcome_header')} ${config.brand.name.toUpperCase()}</b>`,
     `<i>${t(lang, 'welcome_tagline')}</i>`,
-    `━━━━━━━━━━━━━━━━━━━━`,
-    `👋 ${t(lang, 'welcome_hello')} ${userGreeting}`,
+    ``,
+    `<blockquote>👋 ${t(lang, 'welcome_hello')}, ${userGreeting}`,
     `🆔 <b>${t(lang, 'account_id')}:</b> <code>${ctx.from.id}</code>`,
-    `💰 <b>${t(lang, 'welcome_balance')}:</b> <code>${formatCurrency(wallet?.balance || 0)}</code>`,
-    `⚡ <b>${t(lang, 'welcome_stock_status')}:</b> 🟢 <b>${t(lang, 'status_active_delivery')}</b>`,
-    `━━━━━━━━━━━━━━━━━━━━`,
-    `🛒 <b>${t(lang, 'services_title')}</b>`,
+    `👛 <b>${t(lang, 'welcome_balance')}:</b> <code>${formatCurrency(wallet?.balance || 0)}</code>`,
+    `⚡ <b>${t(lang, 'welcome_stock_status')}:</b> 🟢 <b>${t(lang, 'status_active_delivery')}</b></blockquote>`,
+    ``,
+    `<blockquote>🛒 <b>${t(lang, 'services_title')}</b>`,
     `${t(lang, 'feature_1')}`,
     `${t(lang, 'feature_2')}`,
-    `${t(lang, 'feature_3')}`,
-    `━━━━━━━━━━━━━━━━━━━━`,
+    `${t(lang, 'feature_3')}</blockquote>`,
+    ``,
     `${t(lang, 'choose_option')}`,
   ].join('\n');
 

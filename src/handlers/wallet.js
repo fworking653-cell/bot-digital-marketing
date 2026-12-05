@@ -47,15 +47,28 @@ import {
 import { getTopupApprovalKeyboard } from '../keyboards/adminKeyboards.js';
 
 /**
- * Display User Account & Spending Dashboard
+ * Resolves a sleek customer loyalty badge based on total spending
+ */
+function resolveLoyaltyTier(totalSpent = 0, lang = 'en') {
+  const spent = Number(totalSpent || 0);
+  if (spent >= 100) return lang === 'km' ? '💎 សមាជិក Diamond VIP' : (lang === 'zh' ? '💎 钻石 VIP 会员' : '💎 Diamond VIP');
+  if (spent >= 50) return lang === 'km' ? '🥇 សមាជិក Gold VIP' : (lang === 'zh' ? '🥇 黄金 VIP 会员' : '🥇 Gold VIP');
+  if (spent >= 20) return lang === 'km' ? '🥈 សមាជិក Silver' : (lang === 'zh' ? '🥈 白银会员' : '🥈 Silver Member');
+  if (spent > 0) return lang === 'km' ? '🥉 សមាជិក Bronze' : (lang === 'zh' ? '🥉 青铜会员' : '🥉 Bronze Member');
+  return lang === 'km' ? '✨ សមាជិកថ្មី' : (lang === 'zh' ? '✨ 新会员' : '✨ New Member');
+}
+
+/**
+ * Display User Account & Spending Dashboard (Sleek VIP Card Design)
  */
 export async function showWallet(ctx) {
   const userId = ctx.from.id;
   const lang = await getUserLanguage(userId);
-  const username = ctx.from.username ? `@${ctx.from.username}` : 'No username';
+  const usernameHandle = ctx.from.username ? ` (@${escapeHtml(ctx.from.username)})` : '';
   const name = [ctx.from.first_name, ctx.from.last_name].filter(Boolean).join(' ') || 'Customer';
 
   const stats = await getUserSpendingSummary(userId);
+  const tierLabel = resolveLoyaltyTier(stats.totalSpent, lang);
 
   const registeredDate = stats.createdAt
     ? new Date(stats.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
@@ -63,23 +76,29 @@ export async function showWallet(ctx) {
 
   const text = [
     `<b>${t(lang, 'account_title')}</b>`,
-    `━━━━━━━━━━━━━━━━━━━━`,
-    `👤 <b>${t(lang, 'account_customer')}:</b> <b>${escapeHtml(name)}</b> (${username})`,
+    ``,
+    `👛 <b>${t(lang, 'account_balance')}:</b> <code>${formatCurrency(stats.balance)}</code>`,
+    ``,
+    `<blockquote>🪪 <b>${t(lang, 'account_customer')}:</b> <b>${escapeHtml(name)}</b>${usernameHandle}`,
     `🆔 <b>${t(lang, 'account_id')}:</b> <code>${userId}</code>`,
     `📅 <b>${t(lang, 'account_joined')}:</b> <code>${registeredDate}</code>`,
-    `━━━━━━━━━━━━━━━━━━━━`,
-    `💰 <b>${t(lang, 'account_balance')}:</b> <code>${formatCurrency(stats.balance)}</code>`,
-    `💸 <b>${t(lang, 'account_spent')}:</b> <code>${formatCurrency(stats.totalSpent)}</code>`,
-    `🛒 <b>${t(lang, 'account_orders')}:</b> <code>${stats.totalOrders}</code>`,
-    `💳 <b>${t(lang, 'account_deposits')}:</b> <code>${formatCurrency(stats.totalDeposited)}</code> (${stats.totalDeposits})`,
-    `━━━━━━━━━━━━━━━━━━━━`,
+    `🏅 <b>${t(lang, 'account_tier')}:</b> ${tierLabel}</blockquote>`,
+    ``,
+    `<blockquote>📊 <b>${t(lang, 'account_activity')}</b>`,
+    `• 🛒 <b>${t(lang, 'account_orders')}:</b> <code>${stats.totalOrders}</code>`,
+    `• 💸 <b>${t(lang, 'account_spent')}:</b> <code>${formatCurrency(stats.totalSpent)}</code>`,
+    `• 💳 <b>${t(lang, 'account_deposits')}:</b> <code>${formatCurrency(stats.totalDeposited)}</code> (${stats.totalDeposits}x)</blockquote>`,
+    ``,
     `${t(lang, 'account_note')}`,
   ].join('\n');
 
   const keyboard = Markup.inlineKeyboard([
     [
       Markup.button.callback(t(lang, 'btn_topup'), 'topup'),
-      Markup.button.callback(t(lang, 'btn_buy'), 'countries'),
+    ],
+    [
+      Markup.button.callback(t(lang, 'btn_buy_tg'), 'countries'),
+      Markup.button.callback(t(lang, 'btn_buy_ai'), 'digital_categories'),
     ],
     [
       Markup.button.callback(t(lang, 'btn_history'), 'my_orders'),
@@ -93,7 +112,7 @@ export async function showWallet(ctx) {
         parse_mode: 'HTML',
         ...keyboard,
       });
-      await ctx.answerCbQuery();
+      await ctx.answerCbQuery().catch(() => {});
       return;
     } catch {}
   }
