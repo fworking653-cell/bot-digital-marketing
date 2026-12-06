@@ -662,6 +662,64 @@ async function runTests() {
   console.assert(Math.abs((raceBalAfter - raceBalBefore) - 3.0) < 0.001, `Double approveTopUp credited exactly +$3.00 once (got +$${(raceBalAfter - raceBalBefore).toFixed(2)})`);
   console.log(' -> OTP Guard, State Clearing & Atomic Top-Up Lock OK');
 
+  // 18. Test $50 Top-Up Milestone +$1.00 Automatic Reward & VIP Progress UI
+  console.log('18. Testing $50 Cumulative Top-Up +$1.00 Bonus & VIP Profile Progress Bar:');
+  const { showWallet, processDepositMilestoneReward, buildDepositRewardProgressCard } = await import('../src/handlers/wallet.js');
+  const rewardUserId = 99887740 + Math.floor(Math.random() * 10000);
+  const startBal = Number((await getWallet(rewardUserId)).balance);
+  const r1 = await createPaymentRequest({ userId: rewardUserId, username: 'vip_reward', method: 'ABA', amount: 30.0, status: 'pending' });
+  const r2 = await createPaymentRequest({ userId: rewardUserId, username: 'vip_reward', method: 'ABA', amount: 20.0, status: 'pending' });
+  const r3 = await createPaymentRequest({ userId: rewardUserId, username: 'vip_reward', method: 'ABA', amount: 50.0, status: 'pending' });
+
+  const rewardMessages = [];
+  const rewardMockTg = {
+    sendMessage: async (chatId, text) => { rewardMessages.push({ chatId, text }); },
+  };
+  const savedRewardAdmins = [...config.adminChatIds];
+  config.adminChatIds.push(testPhotoUser);
+  const rewardApproveCtx = {
+    from: { id: testPhotoUser },
+    callbackQuery: { id: 'cb_rw', message: { text: 'Topup' } },
+    answerCbQuery: async () => {},
+    editMessageText: async () => {},
+    reply: async () => {},
+    telegram: rewardMockTg,
+  };
+
+  // First deposit $30 -> below $50, no milestone reward yet
+  await approveTopUp(rewardApproveCtx, r1.id);
+  const balAfter30 = Number((await getWallet(rewardUserId)).balance);
+  console.assert(Math.abs((balAfter30 - startBal) - 30.0) < 0.001, `After $30 deposit, no bonus yet (+$${(balAfter30 - startBal).toFixed(2)})`);
+
+  // Second deposit $20 -> hits $50.00! Expect automatic +$1.00 bonus (total +$51.00)
+  await approveTopUp(rewardApproveCtx, r2.id);
+  const balAfter50 = Number((await getWallet(rewardUserId)).balance);
+  console.assert(Math.abs((balAfter50 - startBal) - 51.0) < 0.001, `Hitting $50.00 triggered automatic +$1.00 reward (+$${(balAfter50 - startBal).toFixed(2)})`);
+  const vipCustomerNotice = rewardMessages.find((m) => Number(m.chatId) === rewardUserId && m.text.includes('MILESTONE REWARD'));
+  console.assert(Boolean(vipCustomerNotice), 'Customer received sleek VIP $50 milestone celebration message');
+
+  // Re-running milestone check must NEVER double-reward the $50 milestone
+  const dupCheck = await processDepositMilestoneReward(rewardMockTg, rewardUserId);
+  console.assert(dupCheck.rewarded === false, 'Duplicate milestone reward blocked');
+
+  // Third deposit $50 -> hits $100.00! Expect another automatic +$1.00 bonus (total +$102.00)
+  await approveTopUp(rewardApproveCtx, r3.id);
+  config.adminChatIds.splice(0, config.adminChatIds.length, ...savedRewardAdmins);
+  const balAfter100 = Number((await getWallet(rewardUserId)).balance);
+  console.assert(Math.abs((balAfter100 - startBal) - 102.0) < 0.001, `Hitting $100.00 triggered 2nd +$1.00 reward (+$${(balAfter100 - startBal).toFixed(2)})`);
+
+  // Verify sleek VIP Wallet Profile shows Progress Bar & Earned Rewards
+  let walletCardHtml = '';
+  await showWallet({
+    from: { id: rewardUserId, first_name: 'VIP Tester', username: 'viptest' },
+    callbackQuery: null,
+    reply: async (txt) => { walletCardHtml = txt; },
+  });
+  console.assert(walletCardHtml.includes('TOP-UP REWARD') && walletCardHtml.includes('$2.00') && walletCardHtml.includes('2x'), 'My Account VIP Profile renders $50 Reward Progress & total rewards earned');
+  const kmCard = buildDepositRewardProgressCard(17, 0, 0, 'km');
+  console.assert(kmCard.includes('រង្វាន់បញ្ចូលលុយគ្រប់ $50') && kmCard.includes('$33.00'), 'Khmer reward progress card shows $17 / $50 and $33.00 remaining');
+  console.log(' -> $50 Top-Up Milestone +$1.00 Reward & VIP Progress Bar OK');
+
   console.log('\nAll module & profit tests passed successfully! ✅');
 }
 

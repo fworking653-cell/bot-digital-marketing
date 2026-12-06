@@ -213,6 +213,18 @@ export async function initDb() {
     )
   `);
 
+  await run(`
+    CREATE TABLE IF NOT EXISTS deposit_rewards (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL,
+      milestone_index INTEGER NOT NULL,
+      threshold_amount REAL NOT NULL,
+      reward_amount REAL NOT NULL,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE(user_id, milestone_index)
+    )
+  `);
+
   // Performance Indexes for Instant Concurrency & Fast Queries
   await run('CREATE INDEX IF NOT EXISTS idx_orders_user_id ON orders(user_id);');
   await run('CREATE INDEX IF NOT EXISTS idx_wallets_user_id ON wallets(user_id);');
@@ -220,6 +232,7 @@ export async function initDb() {
   await run('CREATE INDEX IF NOT EXISTS idx_payment_requests_user_id ON payment_requests(user_id);');
   await run('CREATE INDEX IF NOT EXISTS idx_bank_transactions_apv ON bank_transactions(apv);');
   await run('CREATE INDEX IF NOT EXISTS idx_bank_transactions_status ON bank_transactions(status);');
+  await run('CREATE INDEX IF NOT EXISTS idx_deposit_rewards_user_id ON deposit_rewards(user_id);');
 }
 
 export async function setSystemSetting(key, value) {
@@ -460,6 +473,72 @@ export async function getOrdersForUser(userId, limit = 5) {
   );
 }
 
+export const TOPUP_REWARD_THRESHOLD = 50;
+export const TOPUP_REWARD_AMOUNT = 1.0;
+
+export async function claimDepositMilestoneRewards(userId) {
+  const numUserId = Number(userId);
+  const depositRow = await get(
+    `SELECT COALESCE(SUM(amount), 0) AS total_deposited
+     FROM payment_requests
+     WHERE user_id = ? AND status = 'approved'`,
+    [numUserId]
+  );
+
+  const totalDeposited = Number(depositRow?.total_deposited || 0);
+  const targetMilestones = Math.floor((totalDeposited + 1e-6) / TOPUP_REWARD_THRESHOLD);
+
+  if (targetMilestones <= 0) {
+    return {
+      rewarded: false,
+      count: 0,
+      bonusAmount: 0,
+      totalDeposited,
+      milestoneAmount: 0,
+      newBalance: null,
+    };
+  }
+
+  let newlyAwardedCount = 0;
+  let bonusAmount = 0;
+  let highestMilestoneAmount = 0;
+
+  for (let idx = 1; idx <= targetMilestones; idx++) {
+    const thresholdAmount = idx * TOPUP_REWARD_THRESHOLD;
+    const insertRes = await run(
+      `INSERT OR IGNORE INTO deposit_rewards (user_id, milestone_index, threshold_amount, reward_amount)
+       VALUES (?, ?, ?, ?)`,
+      [numUserId, idx, thresholdAmount, TOPUP_REWARD_AMOUNT]
+    );
+    if (insertRes.changes > 0) {
+      newlyAwardedCount += 1;
+      bonusAmount = Number((bonusAmount + TOPUP_REWARD_AMOUNT).toFixed(2));
+      highestMilestoneAmount = thresholdAmount;
+    }
+  }
+
+  if (bonusAmount <= 0) {
+    return {
+      rewarded: false,
+      count: 0,
+      bonusAmount: 0,
+      totalDeposited,
+      milestoneAmount: 0,
+      newBalance: null,
+    };
+  }
+
+  const updatedWallet = await adjustWallet(numUserId, bonusAmount);
+  return {
+    rewarded: true,
+    count: newlyAwardedCount,
+    bonusAmount,
+    totalDeposited,
+    milestoneAmount: highestMilestoneAmount,
+    newBalance: Number(updatedWallet?.balance || 0),
+  };
+}
+
 export async function getUserSpendingSummary(userId) {
   const spendingRow = await get(
     `SELECT 
@@ -477,6 +556,14 @@ export async function getUserSpendingSummary(userId) {
      WHERE user_id = ? AND status = 'approved'`,
     [userId]
   );
+  const rewardRow = await get(
+    `SELECT 
+      COUNT(*) AS total_rewards,
+      COALESCE(SUM(reward_amount), 0) AS total_rewarded
+     FROM deposit_rewards
+     WHERE user_id = ?`,
+    [userId]
+  );
   const wallet = await getWallet(userId);
   const profile = await getUserProfile(userId);
 
@@ -485,6 +572,8 @@ export async function getUserSpendingSummary(userId) {
     totalSpent: Number(spendingRow?.total_spent || 0),
     totalDeposits: Number(depositRow?.total_deposits || 0),
     totalDeposited: Number(depositRow?.total_deposited || 0),
+    totalRewards: Number(rewardRow?.total_rewards || 0),
+    totalRewarded: Number(rewardRow?.total_rewarded || 0),
     balance: Number(wallet?.balance || 0),
     createdAt: profile?.created_at || null,
   };

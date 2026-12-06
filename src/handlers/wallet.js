@@ -28,6 +28,9 @@ import {
   recordBankTransaction,
   findBankTransaction,
   claimBankTransaction,
+  claimDepositMilestoneRewards,
+  TOPUP_REWARD_THRESHOLD,
+  TOPUP_REWARD_AMOUNT,
   getUserLanguage,
 } from '../db/index.js';
 import { pendingDepositByUser, clearUserDepositState, clearAllUserInteractiveStates } from '../utils/state.js';
@@ -59,6 +62,128 @@ function resolveLoyaltyTier(totalSpent = 0, lang = 'en') {
 }
 
 /**
+ * Builds the localized VIP $50 Top-Up Milestone Reward Tracker card
+ */
+export function buildDepositRewardProgressCard(totalDeposited = 0, totalRewarded = 0, totalRewards = 0, lang = 'en') {
+  const step = TOPUP_REWARD_THRESHOLD;
+  const total = Number(totalDeposited || 0);
+  const cycle = Number((total % step).toFixed(2));
+  const remaining = Number((step - cycle).toFixed(2));
+  const pct = Math.min(100, Math.round((cycle / step) * 100));
+  const filledBlocks = Math.min(8, Math.max(0, Math.round((cycle / step) * 8)));
+  const progressBar = `${'🟩'.repeat(filledBlocks)}${'⬜'.repeat(8 - filledBlocks)}`;
+  const earnedStr = formatCurrency(totalRewarded || 0);
+  const countStr = Number(totalRewards || 0);
+
+  if (lang === 'km') {
+    return [
+      `<blockquote>🎁 <b>រង្វាន់បញ្ចូលលុយគ្រប់ $${step} (+${formatCurrency(TOPUP_REWARD_AMOUNT)} ហ្វ្រី)</b>`,
+      `• 📊 <b>វឌ្ឍនភាព៖</b> ${progressBar} <code>${formatCurrency(cycle)} / ${formatCurrency(step)}</code> (${pct}%)`,
+      `• 🎯 <b>ខ្វះត្រឹម៖</b> <code>${formatCurrency(remaining)}</code> ទៀត ➜ <b>+${formatCurrency(TOPUP_REWARD_AMOUNT)} ស្វ័យប្រវត្តិ</b>`,
+      `• 🏆 <b>រង្វាន់ទទួលបាន៖</b> <code>${earnedStr}</code> (${countStr}x)</blockquote>`,
+    ].join('\n');
+  }
+
+  if (lang === 'zh') {
+    return [
+      `<blockquote>🎁 <b>累计充值满 $${step} 奖励 (+${formatCurrency(TOPUP_REWARD_AMOUNT)} 赠送)</b>`,
+      `• 📊 <b>当前进度：</b> ${progressBar} <code>${formatCurrency(cycle)} / ${formatCurrency(step)}</code> (${pct}%)`,
+      `• 🎯 <b>距离下次：</b> 还差 <code>${formatCurrency(remaining)}</code> ➜ <b>自动赠 +${formatCurrency(TOPUP_REWARD_AMOUNT)}</b>`,
+      `• 🏆 <b>已获奖励：</b> <code>${earnedStr}</code> (${countStr}次)</blockquote>`,
+    ].join('\n');
+  }
+
+  return [
+    `<blockquote>🎁 <b>$${step} TOP-UP REWARD (+${formatCurrency(TOPUP_REWARD_AMOUNT)} FREE)</b>`,
+    `• 📊 <b>Progress:</b> ${progressBar} <code>${formatCurrency(cycle)} / ${formatCurrency(step)}</code> (${pct}%)`,
+    `• 🎯 <b>Next Bonus:</b> <code>${formatCurrency(remaining)}</code> more ➜ <b>+${formatCurrency(TOPUP_REWARD_AMOUNT)} Auto</b>`,
+    `• 🏆 <b>Rewards Earned:</b> <code>${earnedStr}</code> (${countStr}x)</blockquote>`,
+  ].join('\n');
+}
+
+/**
+ * Checks if a user crossed any $50 cumulative top-up milestone and sends +$1.00 instant reward + VIP card
+ */
+export async function processDepositMilestoneReward(telegram, userId) {
+  const result = await claimDepositMilestoneRewards(userId);
+  if (!result.rewarded || result.bonusAmount <= 0) {
+    return result;
+  }
+
+  const lang = await getUserLanguage(userId).catch(() => 'en');
+  const bonusStr = formatCurrency(result.bonusAmount);
+  const newBalStr = formatCurrency(result.newBalance);
+  const milestoneStr = formatCurrency(result.milestoneAmount);
+  const totalDepStr = formatCurrency(result.totalDeposited);
+
+  const rewardCard = lang === 'km'
+    ? [
+        `🎁 <b>រង្វាន់ VIP ពិសេស • គ្រប់គោលដៅ ${milestoneStr}!</b>`,
+        ``,
+        `🎉 <b>សូមអបអរសាទរ!</b> ការបញ្ចូលសមតុល្យសរុបរបស់អ្នកបានគ្រប់ <code>${milestoneStr}</code> ហើយ!`,
+        `ប្រព័ន្ធ Bot បានបន្ថែមប្រាក់រង្វាន់ចូលកាបូបដោយស្វ័យប្រវត្តិ៖`,
+        ``,
+        `<blockquote>🪙 <b>ប្រាក់រង្វាន់ទទួលបាន៖</b> <b>+${bonusStr}</b>`,
+        `💳 <b>សមតុល្យថ្មីក្នុងកាបូប៖</b> <code>${newBalStr}</code>`,
+        `🏆 <b>គោលដៅសម្រេចបាន៖</b> <code>${milestoneStr}</code>`,
+        `💵 <b>បញ្ចូលសរុបទាំងអស់៖</b> <code>${totalDepStr}</code></blockquote>`,
+        ``,
+        `🔥 <i>រាល់ពេលបញ្ចូលលុយគ្រប់ $50.00 អ្នកនឹងទទួលបាន +$1.00 ពី Bot ភ្លាមៗដោយស្វ័យប្រវត្តិ!</i>`,
+      ].join('\n')
+    : (lang === 'zh'
+      ? [
+          `🎁 <b>VIP 充值里程碑奖励 • 已达成 ${milestoneStr}！</b>`,
+          ``,
+          `🎉 <b>恭喜您！</b> 您的累计充值总额已达到 <code>${milestoneStr}</code>！`,
+          `系统机器人已自动为您发放现金奖励到钱包：`,
+          ``,
+          `<blockquote>🪙 <b>获得奖励：</b> <b>+${bonusStr}</b>`,
+          `💳 <b>当前钱包余额：</b> <code>${newBalStr}</code>`,
+          `🏆 <b>解锁里程碑：</b> <code>${milestoneStr}</code>`,
+          `💵 <b>累计充值总额：</b> <code>${totalDepStr}</code></blockquote>`,
+          ``,
+          `🔥 <i>每累计充值满 $50.00，机器人都会立即自动赠送 +$1.00 余额奖励！</i>`,
+        ].join('\n')
+      : [
+          `🎁 <b>VIP TOP-UP MILESTONE REWARD • ${milestoneStr} REACHED!</b>`,
+          ``,
+          `🎉 <b>Congratulations!</b> Your cumulative approved deposits have reached <code>${milestoneStr}</code>!`,
+          `The bot has automatically credited your wallet reward:`,
+          ``,
+          `<blockquote>🪙 <b>Bonus Rewarded:</b> <b>+${bonusStr}</b>`,
+          `💳 <b>New Wallet Balance:</b> <code>${newBalStr}</code>`,
+          `🏆 <b>Milestone Unlocked:</b> <code>${milestoneStr}</code>`,
+          `💵 <b>Total Deposited:</b> <code>${totalDepStr}</code></blockquote>`,
+          ``,
+          `🔥 <i>Every $50.00 deposited earns an instant +$1.00 bonus automatically from our bot!</i>`,
+        ].join('\n'));
+
+  if (telegram && typeof telegram.sendMessage === 'function') {
+    try {
+      await telegram.sendMessage(userId, rewardCard, {
+        parse_mode: 'HTML',
+        ...getMainInlineKeyboard(false, lang),
+      });
+    } catch (e) {
+      console.error('Failed to notify user of deposit milestone reward:', e.message);
+    }
+
+    const adminRewardNotice = [
+      `🎁 <b>VIP $50 Milestone Bonus Auto-Credited!</b>`,
+      `👤 User ID: <code>${userId}</code>`,
+      `🪙 Bonus Awarded: <b>+${bonusStr}</b> (${result.count}x milestone)`,
+      `🏆 Milestone Reached: <code>${milestoneStr}</code>`,
+      `💳 Total Deposited: <code>${totalDepStr}</code>`,
+      `💰 New Balance: <code>${newBalStr}</code>`,
+    ].join('\n');
+
+    await sendOrderNotification(telegram, adminRewardNotice);
+  }
+
+  return result;
+}
+
+/**
  * Display User Account & Spending Dashboard (Sleek VIP Card Design)
  */
 export async function showWallet(ctx) {
@@ -70,6 +195,12 @@ export async function showWallet(ctx) {
 
   const stats = await getUserSpendingSummary(userId);
   const tierLabel = resolveLoyaltyTier(stats.totalSpent, lang);
+  const rewardCard = buildDepositRewardProgressCard(
+    stats.totalDeposited,
+    stats.totalRewarded,
+    stats.totalRewards,
+    lang
+  );
 
   const registeredDate = stats.createdAt
     ? new Date(stats.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
@@ -89,6 +220,8 @@ export async function showWallet(ctx) {
     `• 🛒 <b>${t(lang, 'account_orders')}:</b> <code>${stats.totalOrders}</code>`,
     `• 💸 <b>${t(lang, 'account_spent')}:</b> <code>${formatCurrency(stats.totalSpent)}</code>`,
     `• 💳 <b>${t(lang, 'account_deposits')}:</b> <code>${formatCurrency(stats.totalDeposited)}</code> (${stats.totalDeposits}x)</blockquote>`,
+    ``,
+    rewardCard,
     ``,
     `${t(lang, 'account_note')}`,
   ].join('\n');
@@ -132,8 +265,8 @@ export async function showTopUp(ctx, method = 'ABA') {
   const userId = ctx.from.id;
   clearAllUserInteractiveStates(userId);
   const lang = await getUserLanguage(userId);
-  const wallet = await getWallet(userId);
-  const balance = Number(wallet?.balance || 0);
+  const stats = await getUserSpendingSummary(userId);
+  const balance = Number(stats?.balance || 0);
   const normalizedMethod = method === 'Binance' ? 'Binance' : 'ABA';
 
   // Set pending state to choose_amount
@@ -145,10 +278,19 @@ export async function showTopUp(ctx, method = 'ABA') {
     proofFileId: '',
   });
 
+  const rewardCard = buildDepositRewardProgressCard(
+    stats.totalDeposited,
+    stats.totalRewarded,
+    stats.totalRewards,
+    lang
+  );
+
   const text = [
     `<b>${t(lang, 'topup_title')}</b>`,
-    `━━━━━━━━━━━━━━━━━━━━`,
+    ``,
     `💰 <b>${t(lang, 'topup_balance')}:</b> <code>${formatCurrency(balance)}</code>`,
+    ``,
+    rewardCard,
     ``,
     `${t(lang, 'topup_choose_amount')}`,
     `${t(lang, 'topup_custom_hint')}`,
@@ -553,6 +695,7 @@ export async function autoApproveFromGroupMessage(ctx) {
       } catch (e) {
         console.error('Failed to notify customer of matched deposit:', e.message);
       }
+      await processDepositMilestoneReward(ctx.telegram, userId);
     }
   }
 
@@ -723,6 +866,7 @@ export async function handleCustomerTaxIdCheck(ctx, text) {
   ].join('\n');
 
   await sendOrderNotification(ctx.telegram, autoNotice);
+  await processDepositMilestoneReward(ctx.telegram, userId);
 
   return true;
 }

@@ -48,6 +48,7 @@ import {
 import { getSupplierBalance } from '../services/tglion.js';
 import { getAitoolifyBalance, getAitoolifyProducts, getAitoolifyFolder } from '../services/aitoolify.js';
 import { isAdminUser } from '../middleware/auth.js';
+import { processDepositMilestoneReward } from './wallet.js';
 import {
   formatCurrency,
   getCountryFlag,
@@ -1029,6 +1030,8 @@ export async function approveTopUp(ctx, requestId) {
   } catch (e) {
     console.error('Failed to notify customer of approved deposit:', e.message);
   }
+
+  await processDepositMilestoneReward(ctx.telegram, request.user_id);
 }
 
 /**
