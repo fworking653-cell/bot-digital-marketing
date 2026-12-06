@@ -20,6 +20,7 @@ import {
   calculateAiCustomerPrice,
   calculateSmmPricePer1000,
   formatSmmRate,
+  escapeHtml,
 } from '../utils/formatters.js';
 import { t } from '../utils/i18n.js';
 import { Markup } from 'telegraf';
@@ -29,6 +30,7 @@ import {
   pendingAdminUserAction,
   pendingServiceSearchByUser,
   pendingSmmOrderByUser,
+  clearAllUserInteractiveStates,
 } from '../utils/state.js';
 import {
   showCountries,
@@ -117,7 +119,10 @@ export async function handleTextMessage(ctx) {
     case '📊 管理控制台':
     case 'admin':
     case 'Admin':
-      if (isAdminUser(ctx)) return showAdminDashboard(ctx);
+      if (isAdminUser(ctx)) {
+        clearAllUserInteractiveStates(ctx.from.id);
+        return showAdminDashboard(ctx);
+      }
       break;
     case 'hi':
     case 'Hi':
@@ -130,6 +135,12 @@ export async function handleTextMessage(ctx) {
     case 'Help':
     case '/help':
       return showMainMenu(ctx);
+  }
+
+  // Never let slash commands fall into interactive input traps (SMM link, search, etc.)
+  if (text.startsWith('/')) {
+    clearAllUserInteractiveStates(ctx.from.id);
+    return;
   }
 
   // 2. Check if message is from a payment group
@@ -325,20 +336,22 @@ export async function handleTextMessage(ctx) {
       rows.push([Markup.button.callback(t(lang, 'btn_find_service'), 'find_service_number')]);
       rows.push([Markup.button.callback(t(lang, 'btn_back'), 'digital_categories'), Markup.button.callback(t(lang, 'btn_menu'), 'menu')]);
 
+      const safeQuery = escapeHtml(text);
       const foundHeader = lang === 'km'
-        ? `🔍 <b>រកឃើញសេវាកម្មចំនួន ${matches.length} សម្រាប់៖</b> <code>${text}</code>`
+        ? `🔍 <b>រកឃើញសេវាកម្មចំនួន ${matches.length} សម្រាប់៖</b> <code>${safeQuery}</code>`
         : (lang === 'zh'
-          ? `🔍 <b>找到 ${matches.length} 个相关服务：</b> <code>${text}</code>`
-          : `🔍 <b>Found ${matches.length} matching services for:</b> <code>${text}</code>`);
+          ? `🔍 <b>找到 ${matches.length} 个相关服务：</b> <code>${safeQuery}</code>`
+          : `🔍 <b>Found ${matches.length} matching services for:</b> <code>${safeQuery}</code>`);
       await ctx.reply(foundHeader, { parse_mode: 'HTML', ...Markup.inlineKeyboard(rows) });
       return;
     }
 
+    const safeQuery = escapeHtml(text);
     const notFoundText = lang === 'km'
-      ? `⚠️ <b>រកមិនឃើញសេវាកម្ម ឬផលិតផលសម្រាប់៖</b> <code>${text}</code>\n\nសូមពិនិត្យលេខកូដសេវា ឬពាក្យស្វែងរកម្តងទៀត។`
+      ? `⚠️ <b>រកមិនឃើញសេវាកម្ម ឬផលិតផលសម្រាប់៖</b> <code>${safeQuery}</code>\n\nសូមពិនិត្យលេខកូដសេវា ឬពាក្យស្វែងរកម្តងទៀត។`
       : (lang === 'zh'
-        ? `⚠️ <b>未找到相关服务或商品：</b> <code>${text}</code>\n\n请核对服务编号或关键词后重试。`
-        : `⚠️ <b>No service or product found for:</b> <code>${text}</code>\n\nPlease verify the service number, product ID, or keyword and try again.`);
+        ? `⚠️ <b>未找到相关服务或商品：</b> <code>${safeQuery}</code>\n\n请核对服务编号或关键词后重试。`
+        : `⚠️ <b>No service or product found for:</b> <code>${safeQuery}</code>\n\nPlease verify the service number, product ID, or keyword and try again.`);
 
     await ctx.reply(notFoundText, {
       parse_mode: 'HTML',

@@ -17,7 +17,7 @@ import { getWallet, getUserLanguage, setUserLanguage, hasUserChosenLanguage } fr
 import { isAdminUser } from '../middleware/auth.js';
 import { formatCurrency, escapeHtml } from '../utils/formatters.js';
 import { t, getLanguageKeyboard, getFirstTimeLanguageKeyboard } from '../utils/i18n.js';
-import { clearUserDepositState } from '../utils/state.js';
+import { clearAllUserInteractiveStates } from '../utils/state.js';
 import {
   getMainInlineKeyboard,
   getPersistentReplyKeyboard,
@@ -68,6 +68,7 @@ export async function showFirstTimeLanguageSelection(ctx) {
  * Handle Language Selection Screen (for returning users changing language)
  */
 export async function showLanguageSelection(ctx) {
+  if (ctx.from?.id) clearAllUserInteractiveStates(ctx.from.id);
   const currentLang = await getUserLanguage(ctx.from.id);
   const text = [
     `🌐 <b>CHOOSE YOUR LANGUAGE / សូមជ្រើសរើសភាសា / 请选择语言</b>`,
@@ -171,7 +172,7 @@ export async function showWelcomeScreen(ctx) {
  */
 export async function handleStart(ctx) {
   const userId = ctx.from.id;
-  clearUserDepositState(userId);
+  clearAllUserInteractiveStates(userId);
   const hasChosen = await hasUserChosenLanguage(userId);
 
   // New first-time users must choose language first
@@ -187,7 +188,7 @@ export async function handleStart(ctx) {
  * Handle Main Menu display
  */
 export async function showMainMenu(ctx) {
-  clearUserDepositState(ctx.from.id);
+  clearAllUserInteractiveStates(ctx.from.id);
   return showWelcomeScreen(ctx);
 }
 
@@ -195,6 +196,7 @@ export async function showMainMenu(ctx) {
  * Handle "How It Works" Interactive Guide (Localized EN / KM / ZH)
  */
 export async function showHowItWorks(ctx, step = null) {
+  if (ctx.from?.id) clearAllUserInteractiveStates(ctx.from.id);
   const lang = ctx.from?.id ? await getUserLanguage(ctx.from.id) : 'en';
   let title = '';
   let body = '';
@@ -363,6 +365,7 @@ export async function showHowItWorks(ctx, step = null) {
  * Handle Support & FAQ display (Localized EN / KM / ZH)
  */
 export async function showSupport(ctx) {
+  if (ctx.from?.id) clearAllUserInteractiveStates(ctx.from.id);
   const lang = ctx.from?.id ? await getUserLanguage(ctx.from.id) : 'en';
   const contact = config.brand.supportContact || '@a_tao_16';
 

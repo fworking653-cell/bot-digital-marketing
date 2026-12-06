@@ -41,6 +41,8 @@ import {
   listPendingPaymentRequests,
   countPendingPaymentRequests,
   updatePaymentRequestStatus,
+  claimPendingPaymentRequest,
+  getUserLanguage,
   exportOrdersCsv,
 } from '../db/index.js';
 import { getSupplierBalance } from '../services/tglion.js';
@@ -967,22 +969,26 @@ export async function clearUserBal(ctx, userId) {
 }
 
 /**
- * Approve Top-Up Request
+ * Approve Top-Up Request (Atomically locked so rapid double-clicks can never double-credit)
  */
 export async function approveTopUp(ctx, requestId) {
   if (!isAdminUser(ctx)) return;
-  const request = await getPaymentRequestById(Number(requestId));
-  if (!request || request.status === 'approved') {
-    if (ctx.callbackQuery) await ctx.answerCbQuery('Request already approved or not found', { show_alert: true });
+  const { claimed, request } = await claimPendingPaymentRequest(Number(requestId), 'approved');
+  if (!request || !claimed) {
+    if (ctx.callbackQuery) {
+      await ctx.answerCbQuery(
+        request ? `Request already ${request.status}` : 'Request not found',
+        { show_alert: true }
+      ).catch(() => {});
+    }
     return;
   }
 
   const amount = Number(request.amount || 0);
   const wallet = await adjustWallet(request.user_id, amount);
-  await updatePaymentRequestStatus(request.id, 'approved');
 
   if (ctx.callbackQuery) {
-    await ctx.answerCbQuery(`✅ Approved +${formatCurrency(amount)}!`);
+    await ctx.answerCbQuery(`✅ Approved +${formatCurrency(amount)}!`).catch(() => {});
     try {
       if (ctx.callbackQuery.message.caption) {
         await ctx.editMessageCaption(
@@ -1002,36 +1008,47 @@ export async function approveTopUp(ctx, requestId) {
     });
   }
 
-  // Notify customer
+  // Notify customer in their preferred language
   try {
-    await ctx.telegram.sendMessage(
-      request.user_id,
-      `🎉 <b>Top-Up Approved!</b>\n\n` +
-      `Amount Credited: <code>${formatCurrency(amount)}</code>\n` +
-      `New Wallet Balance: <code>${formatCurrency(wallet.balance)}</code>\n\n` +
-      `Thank you for topping up! You can now purchase products anytime.`,
-      { parse_mode: 'HTML' }
-    );
+    const custLang = await getUserLanguage(request.user_id);
+    const approveNotice = custLang === 'km'
+      ? `🎉 <b>ការបញ្ចូលសមតុល្យត្រូវបានអនុម័ត!</b>\n\n` +
+        `💰 ចំនួនទឹកប្រាក់បានបញ្ចូល៖ <code>${formatCurrency(amount)}</code>\n` +
+        `💳 សមតុល្យថ្មីរបស់អ្នក៖ <code>${formatCurrency(wallet.balance)}</code>\n\n` +
+        `សូមអរគុណ! ឥឡូវនេះអ្នកអាចបញ្ជាទិញទំនិញបានភ្លាមៗ។`
+      : (custLang === 'zh'
+        ? `🎉 <b>充值已审核通过！</b>\n\n` +
+          `💰 到账金额：<code>${formatCurrency(amount)}</code>\n` +
+          `💳 当前钱包余额：<code>${formatCurrency(wallet.balance)}</code>\n\n` +
+          `感谢支持！您现在可以随时选购商品。`
+        : `🎉 <b>Top-Up Approved!</b>\n\n` +
+          `Amount Credited: <code>${formatCurrency(amount)}</code>\n` +
+          `New Wallet Balance: <code>${formatCurrency(wallet.balance)}</code>\n\n` +
+          `Thank you for topping up! You can now purchase products anytime.`);
+    await ctx.telegram.sendMessage(request.user_id, approveNotice, { parse_mode: 'HTML' });
   } catch (e) {
     console.error('Failed to notify customer of approved deposit:', e.message);
   }
 }
 
 /**
- * Reject Top-Up Request
+ * Reject Top-Up Request (Atomically prevents rejecting an already approved request)
  */
 export async function rejectTopUp(ctx, requestId) {
   if (!isAdminUser(ctx)) return;
-  const request = await getPaymentRequestById(Number(requestId));
-  if (!request || request.status === 'rejected') {
-    if (ctx.callbackQuery) await ctx.answerCbQuery('Request already rejected or not found', { show_alert: true });
+  const { claimed, request } = await claimPendingPaymentRequest(Number(requestId), 'rejected');
+  if (!request || !claimed) {
+    if (ctx.callbackQuery) {
+      await ctx.answerCbQuery(
+        request ? `Request already ${request.status}` : 'Request not found',
+        { show_alert: true }
+      ).catch(() => {});
+    }
     return;
   }
 
-  await updatePaymentRequestStatus(request.id, 'rejected');
-
   if (ctx.callbackQuery) {
-    await ctx.answerCbQuery('❌ Top-Up Rejected');
+    await ctx.answerCbQuery('❌ Top-Up Rejected').catch(() => {});
     try {
       if (ctx.callbackQuery.message.caption) {
         await ctx.editMessageCaption(
@@ -1051,14 +1068,18 @@ export async function rejectTopUp(ctx, requestId) {
     });
   }
 
-  // Notify customer
+  // Notify customer in their preferred language
   try {
-    await ctx.telegram.sendMessage(
-      request.user_id,
-      `❌ <b>Top-Up Request Rejected</b>\n\n` +
-      `We could not verify your payment request #${requestId}. Please ensure your transaction ID and receipt are valid, or contact our support team.`,
-      { parse_mode: 'HTML' }
-    );
+    const custLang = await getUserLanguage(request.user_id);
+    const rejectNotice = custLang === 'km'
+      ? `❌ <b>សំណើបញ្ចូលសមតុល្យត្រូវបានបដិសេធ</b>\n\n` +
+        `យើងមិនអាចផ្ទៀងផ្ទាត់សំណើ <code>#${requestId}</code> បានទេ។ សូមពិនិត្យលេខប្រតិបត្តិការ/វិក្កយបត្រ ឬទាក់ទង Admin។`
+      : (custLang === 'zh'
+        ? `❌ <b>充值申请未通过</b>\n\n` +
+          `无法核实您的充值申请 <code>#${requestId}</code>。请检查交易单号或凭证，或联系客服。`
+        : `❌ <b>Top-Up Request Rejected</b>\n\n` +
+          `We could not verify your payment request #${requestId}. Please ensure your transaction ID and receipt are valid, or contact our support team.`);
+    await ctx.telegram.sendMessage(request.user_id, rejectNotice, { parse_mode: 'HTML' });
   } catch (e) {
     console.error('Failed to notify customer of rejected deposit:', e.message);
   }

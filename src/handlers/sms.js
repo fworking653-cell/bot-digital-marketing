@@ -47,7 +47,7 @@ export function buildBuyAgainButton(recentOrder, lang = 'en') {
 /**
  * Handle Telegram Login Code Retrieval
  */
-export async function fetchSmsCode(ctx, customFetcher = null) {
+export async function fetchSmsCode(ctx, options = null) {
   const userId = String(ctx.from.id);
   const lang = await getUserLanguage(ctx.from.id);
 
@@ -90,8 +90,14 @@ export async function fetchSmsCode(ctx, customFetcher = null) {
       ).catch(() => {});
     }
 
+    const customFetcher = options && typeof options === 'object' && typeof options.fetcher === 'function'
+      ? options.fetcher
+      : null;
     const fetcher = customFetcher || fetchSmsVerificationCode;
     let result = await fetcher(phoneNumber);
+    if (!result || typeof result !== 'object') {
+      result = { status: 'error', message: 'Empty response from SMS provider' };
+    }
 
     // If provider returned no code, check if we already delivered an OTP for this exact phone number
     // so rapid double-taps on Refresh NEVER overwrite a delivered code back to "No code"!
@@ -118,6 +124,8 @@ export async function fetchSmsCode(ctx, customFetcher = null) {
 
     if (result.status !== 'ok' || !result.code) {
       const rawMsg = escapeHtml(result.message || result.raw || (lang === 'km' ? 'កំពុងរង់ចាំកូដពីប្រព័ន្ធ...' : (lang === 'zh' ? '正在等待系统接收验证码...' : 'Waiting for Telegram code from provider...')));
+      const checkedTime = new Date().toLocaleTimeString('en-GB', { hour12: false });
+      const checkedLabel = lang === 'km' ? 'បានឆែកនៅម៉ោង' : (lang === 'zh' ? '检查时间' : 'Checked');
 
       // While waiting for OTP code, show ONLY Refresh so user cannot accidentally tap Buy Account or Main Menu and lose their screen!
       const waitingKeyboard = Markup.inlineKeyboard([
@@ -129,6 +137,7 @@ export async function fetchSmsCode(ctx, customFetcher = null) {
         '',
         `📱 <b>${t(lang, 'account_phone')}:</b> <code>${escapeHtml(phoneNumber)}</code>`,
         `ℹ️ <b>Status:</b> ${rawMsg}`,
+        `🕒 <b>${checkedLabel}:</b> <code>${checkedTime}</code>`,
         '',
         `<b>${t(lang, 'otp_time_limit')}</b>`,
         `${t(lang, 'otp_limit_desc')}`,
@@ -142,7 +151,11 @@ export async function fetchSmsCode(ctx, customFetcher = null) {
           });
           return;
         } catch (editErr) {
-          console.warn(`editMessageText failed for OTP waiting status to user ${userId}, falling back to reply:`, editErr?.message);
+          const errDesc = editErr?.message || editErr?.response?.description || '';
+          if (errDesc.includes('message is not modified')) {
+            return;
+          }
+          console.warn(`editMessageText failed for OTP waiting status to user ${userId}, falling back to reply:`, errDesc);
         }
       }
 
@@ -200,7 +213,12 @@ export async function fetchSmsCode(ctx, customFetcher = null) {
         });
         deliveredToCustomer = true;
       } catch (editErr) {
-        console.warn(`editMessageText failed for OTP to user ${userId}, falling back to reply:`, editErr?.message);
+        const errDesc = editErr?.message || editErr?.response?.description || '';
+        if (errDesc.includes('message is not modified')) {
+          deliveredToCustomer = true;
+        } else {
+          console.warn(`editMessageText failed for OTP to user ${userId}, falling back to reply:`, errDesc);
+        }
       }
     }
 
@@ -231,6 +249,17 @@ export async function fetchSmsCode(ctx, customFetcher = null) {
 
       await sendOrderNotification(ctx.telegram, codeNotice);
     }
+  } catch (err) {
+    console.error(`❌ Error fetching SMS code for user ${userId}:`, err?.message || err);
+    const retryText = lang === 'km'
+      ? '⚠️ <b>ការតភ្ជាប់ទៅប្រព័ន្ធ OTP មានការយឺតយ៉ាវ។</b>\n\nសូមចុចប៊ូតុង <b>«🔄 ពិនិត្យឡើងវិញ»</b> ខាងក្រោមម្តងទៀត!'
+      : (lang === 'zh'
+        ? '⚠️ <b>查询验证码连接暂时超时。</b>\n\n请点击下方 <b>「🔄 刷新重试」</b> 按钮再试一次！'
+        : '⚠️ <b>Temporary connection delay checking OTP code.</b>\n\nPlease tap <b>"🔄 Refresh"</b> below to retry immediately!');
+    await ctx.reply(retryText, {
+      parse_mode: 'HTML',
+      ...Markup.inlineKeyboard([[Markup.button.callback(t(lang, 'btn_refresh'), 'get_code')]]),
+    }).catch(() => {});
   } finally {
     clearTimeout(lockTimer);
     activeOtpChecks.delete(userId);

@@ -335,12 +335,12 @@ export async function getAllProfiles() {
 }
 
 export async function getOrCreateWallet(userId) {
-  let wallet = await get('SELECT * FROM wallets WHERE user_id = ?', [userId]);
-  if (!wallet) {
-    await run('INSERT INTO wallets (user_id, balance, currency) VALUES (?, 0, "USD")', [userId]);
-    wallet = await get('SELECT * FROM wallets WHERE user_id = ?', [userId]);
-  }
-  return wallet;
+  await run(
+    `INSERT INTO wallets (user_id, balance, currency) VALUES (?, 0, "USD")
+     ON CONFLICT(user_id) DO NOTHING`,
+    [userId]
+  );
+  return get('SELECT * FROM wallets WHERE user_id = ?', [userId]);
 }
 
 export async function adjustWallet(userId, delta) {
@@ -656,6 +656,20 @@ export async function updatePaymentRequestStatus(id, status) {
     [status, id],
   );
   return getPaymentRequestById(id);
+}
+
+export async function claimPendingPaymentRequest(id, nextStatus) {
+  const result = await run(
+    `UPDATE payment_requests
+     SET status = ?, updated_at = CURRENT_TIMESTAMP
+     WHERE id = ? AND status = 'pending'`,
+    [nextStatus, Number(id)],
+  );
+  const request = await getPaymentRequestById(Number(id));
+  return {
+    claimed: result.changes > 0,
+    request,
+  };
 }
 
 export async function getPaymentRequestHistory(userId) {

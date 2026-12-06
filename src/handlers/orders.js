@@ -15,12 +15,14 @@ import { Markup } from 'telegraf';
 import { getOrdersForUser, getUserLanguage } from '../db/index.js';
 import { getCountryFlag, getCountryShortCode, formatCurrency, escapeHtml } from '../utils/formatters.js';
 import { t } from '../utils/i18n.js';
+import { clearAllUserInteractiveStates } from '../utils/state.js';
 
 /**
  * Handle Order History Display (Sleek Card Layout — Last 5 Orders)
  */
 export async function showOrders(ctx) {
   const userId = ctx.from.id;
+  clearAllUserInteractiveStates(userId);
   const lang = await getUserLanguage(userId);
   const orders = await getOrdersForUser(userId, 5);
 

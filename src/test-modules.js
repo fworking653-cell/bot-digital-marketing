@@ -1,5 +1,5 @@
 import { config, applyPersistedSettings, setProfitMargin, setCustomerPriceLimit, toggleMaintenanceMode } from '../src/config/config.js';
-import { initDb, getWallet, adjustWallet, recordOrder, getOrdersForUser, getFinancialSummary, getUserBanStatus, setUserBanStatus, getSystemSetting } from '../src/db/index.js';
+import { initDb, getWallet, getOrCreateWallet, adjustWallet, recordOrder, getOrdersForUser, getFinancialSummary, getUserBanStatus, setUserBanStatus, getSystemSetting } from '../src/db/index.js';
 import { authMiddleware } from '../src/middleware/auth.js';
 import { getCountryFlag, getCountryShortCode, getCountryFullName, formatCurrency, calculateCustomerPrice, normalizePrice, formatStock } from '../src/utils/formatters.js';
 import { getPersistentReplyKeyboard, getMainInlineKeyboard, getCountriesPaginationKeyboard } from '../src/keyboards/userKeyboards.js';
@@ -112,6 +112,16 @@ async function runTests() {
   console.assert(finance.totalProfit >= 0.30, 'Total profit calculated');
   console.log(` -> Finance summary verified: Total Profit = +${formatCurrency(finance.totalProfit)}, Revenue = ${formatCurrency(finance.totalRevenue)}`);
   console.log(' -> Database & Profit Tracking OK');
+
+  const concurrentWalletUserId = 99887764;
+  const concurrentWallets = await Promise.all(
+    Array.from({ length: 10 }, () => getOrCreateWallet(concurrentWalletUserId))
+  );
+  console.assert(
+    concurrentWallets.every((wallet) => Number(wallet?.user_id) === concurrentWalletUserId),
+    'Concurrent wallet creation resolves to the same unique wallet'
+  );
+  console.log(' -> Concurrent Wallet Creation OK');
 
   // 5. Test ABA PayWay Notification Parser & Auto Top-Up
   console.log('5. Testing ABA PayWay Notification Parser & Instant Top-Up:');
@@ -496,7 +506,7 @@ async function runTests() {
     editMessageText: async () => { throw new Error('message to edit not found'); },
     reply: async (txt) => { repliedToUser = txt; },
     telegram: { sendMessage: async (_cid, txt) => { channelLogged = txt; } },
-  }, async () => ({ status: 'ok', code: '85912', pass: 'p<ss>&123' }));
+  }, { fetcher: async () => ({ status: 'ok', code: '85912', pass: 'p<ss>&123' }) });
 
   console.assert(repliedToUser && repliedToUser.includes('85912'), 'Customer received OTP via reply fallback when editMessageText failed');
   console.assert(repliedToUser.includes('p&lt;ss&gt;&amp;123'), '2FA password with < & > safely HTML escaped');
@@ -511,7 +521,7 @@ async function runTests() {
     editMessageText: async (txt) => { editedToUser = txt; },
     reply: async () => {},
     telegram: { sendMessage: async () => {} },
-  }, async () => ({ status: 'error', message: 'No code' }));
+  }, { fetcher: async () => ({ status: 'error', message: 'No code' }) });
 
   console.assert(editedToUser && editedToUser.includes('85912'), 'Subsequent Refresh keeps delivered OTP 85912 instead of overwriting with No code!');
 
@@ -524,7 +534,7 @@ async function runTests() {
     answerCbQuery: async () => {},
     editMessageText: async () => { throw new Error('message to edit not found'); },
     reply: async (txt) => { waitingFallbackReply = txt; },
-  }, async () => ({ status: 'error', message: 'No code yet' }));
+  }, { fetcher: async () => ({ status: 'error', message: 'No code yet' }) });
 
   console.assert(
     waitingFallbackReply && waitingFallbackReply.includes('No code yet'),
@@ -597,6 +607,60 @@ async function runTests() {
 
   config.maintenanceMode = originalMaintenanceMode;
   console.log(' -> Maintenance Mode Persistence & Customer Blocking OK');
+
+  // 17. Test Telegraf next() OTP freeze prevention, stale state clearing & atomic top-up approve lock
+  console.log('17. Testing OTP Telegraf next() Guard, Stale State Clearing & Atomic Top-Up Lock:');
+  let telegrafNextWasCalled = false;
+  let otpGuardMsg = null;
+  activeNumbers.set(String(testPhotoUser), '+10000000001');
+  await fetchSmsCode({
+    from: { id: testPhotoUser, username: 'tester_guard' },
+    callbackQuery: { id: 'cb_guard' },
+    answerCbQuery: async () => {},
+    editMessageText: async (txt) => { otpGuardMsg = txt; },
+    reply: async (txt) => { otpGuardMsg = txt; },
+  }, async () => {
+    telegrafNextWasCalled = true;
+    return undefined;
+  });
+  console.assert(!telegrafNextWasCalled, 'Telegraf next() middleware callback is NEVER mistakenly called as OTP fetcher');
+  console.assert(otpGuardMsg && otpGuardMsg.includes('+10000000001'), 'OTP status message rendered instead of freezing on toast');
+  activeNumbers.delete(String(testPhotoUser));
+
+  // Verify stale input states clear when user navigates away
+  const { pendingServiceSearchByUser, pendingSmmOrderByUser, clearAllUserInteractiveStates } = await import('../src/utils/state.js');
+  pendingServiceSearchByUser.set(String(testPhotoUser), true);
+  pendingSmmOrderByUser.set(String(testPhotoUser), { productId: 1, step: 'awaiting_link' });
+  pendingDepositByUser.set(String(testPhotoUser), { amount: 5, step: 'awaiting_custom_amount' });
+  clearAllUserInteractiveStates(testPhotoUser);
+  console.assert(
+    !pendingServiceSearchByUser.has(String(testPhotoUser))
+      && !pendingSmmOrderByUser.has(String(testPhotoUser))
+      && !pendingDepositByUser.has(String(testPhotoUser)),
+    'clearAllUserInteractiveStates wipes search, SMM, and deposit states cleanly'
+  );
+
+  // Verify concurrent approveTopUp only credits balance ONCE
+  const { createPaymentRequest } = await import('../src/db/index.js');
+  const { approveTopUp } = await import('../src/handlers/admin.js');
+  const raceUserId = 99887755;
+  const raceBalBefore = Number((await getWallet(raceUserId)).balance);
+  const req = await createPaymentRequest({ userId: raceUserId, username: 'race', method: 'ABA', amount: 3.0, status: 'pending' });
+  const savedAdmins = [...config.adminChatIds];
+  config.adminChatIds.push(testPhotoUser);
+  const raceCtx = {
+    from: { id: testPhotoUser },
+    callbackQuery: { id: 'cb_race', message: { text: 'Topup' } },
+    answerCbQuery: async () => {},
+    editMessageText: async () => {},
+    reply: async () => {},
+    telegram: { sendMessage: async () => {} },
+  };
+  await Promise.all([approveTopUp(raceCtx, req.id), approveTopUp(raceCtx, req.id)]);
+  config.adminChatIds.splice(0, config.adminChatIds.length, ...savedAdmins);
+  const raceBalAfter = Number((await getWallet(raceUserId)).balance);
+  console.assert(Math.abs((raceBalAfter - raceBalBefore) - 3.0) < 0.001, `Double approveTopUp credited exactly +$3.00 once (got +$${(raceBalAfter - raceBalBefore).toFixed(2)})`);
+  console.log(' -> OTP Guard, State Clearing & Atomic Top-Up Lock OK');
 
   console.log('\nAll module & profit tests passed successfully! ✅');
 }

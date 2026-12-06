@@ -31,6 +31,7 @@ import {
   pendingPurchases,
   customerCart,
   clearUserCartState,
+  clearAllUserInteractiveStates,
   pendingServiceSearchByUser,
   pendingSmmOrderByUser,
   clearUserSmmState,
@@ -57,6 +58,7 @@ import {
   isSmmCustomerAllowed,
   normalizePrice,
   mono,
+  escapeHtml,
 } from '../utils/formatters.js';
 import {
   getCountriesPaginationKeyboard,
@@ -73,11 +75,11 @@ export async function showCountries(ctx, page = 1, forceRefresh = false) {
     await ctx.answerCbQuery().catch(() => {});
   }
   const userId = ctx.from?.id;
+  if (userId) clearAllUserInteractiveStates(userId);
   const lang = userId ? await getUserLanguage(userId) : 'en';
   const result = await getAvailableCountries(forceRefresh);
 
   if (result.status !== 'ok' || !result.countries) {
-    if (ctx.callbackQuery) await ctx.answerCbQuery();
     const title = `⚡ <b>${t(lang, 'stock_updating_title')}</b>`;
     const desc = t(lang, 'stock_updating_desc');
     const statusText = t(lang, 'stock_status_updating');
@@ -135,7 +137,6 @@ export async function showCountries(ctx, page = 1, forceRefresh = false) {
     const limitText = config.pricing.customerMaxPrice > 0
       ? formatCurrency(config.pricing.customerMaxPrice)
       : 'No limit';
-    if (ctx.callbackQuery) await ctx.answerCbQuery();
     await ctx.reply(
       `ℹ️ No countries are currently available under the price limit: <b>${limitText}</b>.\nPlease check back soon or contact support.`,
       {
@@ -195,16 +196,13 @@ export async function showCountries(ctx, page = 1, forceRefresh = false) {
  * Handle Country Selection / Order Preview
  */
 export async function buyCountry(ctx, countryCode) {
-  if (ctx.callbackQuery) {
-    await ctx.answerCbQuery().catch(() => {});
-  }
   const userId = String(ctx.from.id);
   const lang = ctx.from?.id ? await getUserLanguage(ctx.from.id) : 'en';
   const countryInfo = await getCountryInfo(countryCode);
   const countryPrice = countryInfo?.price || countryInfo?.countries?.[countryCode]?.price;
 
   if (!isCustomerAllowed(countryPrice)) {
-    await ctx.answerCbQuery('Country above price limit', { show_alert: true });
+    if (ctx.callbackQuery) await ctx.answerCbQuery('Country above price limit', { show_alert: true }).catch(() => {});
     await ctx.reply('⚠️ This country is currently unavailable under your account limits.');
     return;
   }
@@ -218,9 +216,12 @@ export async function buyCountry(ctx, countryCode) {
 
   const rawStock = countryInfo?.count ?? countryInfo?.stock ?? countryInfo?.countries?.[countryCode]?.count ?? countryInfo?.countries?.[countryCode]?.stock ?? countryInfo?.quantity ?? countryInfo?.available ?? countryInfo?.qty ?? countryInfo?.numbers_count;
   if (rawStock !== undefined && rawStock !== null && Number(rawStock) <= 0) {
-    if (ctx.callbackQuery) await ctx.answerCbQuery('Sold out / Out of stock', { show_alert: true });
+    if (ctx.callbackQuery) await ctx.answerCbQuery('Sold out / Out of stock', { show_alert: true }).catch(() => {});
     await ctx.reply('⚠️ Sorry, this country is currently sold out. Please choose another country!', getMainInlineKeyboard(false, lang));
     return;
+  }
+  if (ctx.callbackQuery) {
+    await ctx.answerCbQuery().catch(() => {});
   }
   const stockText = formatStock(rawStock);
 
@@ -516,9 +517,9 @@ export async function confirmPurchase(ctx, countryCode) {
  */
 export async function cancelPurchase(ctx) {
   const userId = String(ctx.from.id);
-  clearUserCartState(userId);
+  clearAllUserInteractiveStates(userId);
   if (ctx.callbackQuery) {
-    await ctx.answerCbQuery('Order cancelled');
+    await ctx.answerCbQuery('Order cancelled').catch(() => {});
     return showCountries(ctx, 1);
   }
   await ctx.reply('❌ Purchase cancelled. You can browse other countries anytime.', getMainInlineKeyboard());
@@ -531,6 +532,7 @@ export async function cancelPurchase(ctx) {
  */
 export async function showStoreCategories(ctx) {
   const userId = ctx.from?.id;
+  if (userId) clearAllUserInteractiveStates(userId);
   const lang = userId ? await getUserLanguage(userId) : 'en';
 
   const text = [
@@ -574,6 +576,7 @@ export async function showDigitalCategories(ctx) {
     await ctx.answerCbQuery().catch(() => {});
   }
   const userId = ctx.from?.id;
+  if (userId) clearAllUserInteractiveStates(userId);
   const lang = userId ? await getUserLanguage(userId) : 'en';
   const wallet = userId ? await getWallet(userId) : null;
   const currentBal = Number(wallet?.balance || 0);
@@ -642,6 +645,7 @@ export async function showDigitalFolder(ctx, folderId, page = 1) {
     await ctx.answerCbQuery().catch(() => {});
   }
   const userId = ctx.from?.id;
+  if (userId) clearAllUserInteractiveStates(userId);
   const lang = userId ? await getUserLanguage(userId) : 'en';
   const wallet = userId ? await getWallet(userId) : null;
   const currentBal = Number(wallet?.balance || 0);
@@ -886,6 +890,7 @@ export async function promptFindServiceNumber(ctx) {
     await ctx.answerCbQuery().catch(() => {});
   }
   const userId = String(ctx.from?.id);
+  clearAllUserInteractiveStates(userId);
   const lang = ctx.from?.id ? await getUserLanguage(ctx.from.id) : 'en';
   pendingServiceSearchByUser.set(userId, true);
 
@@ -916,6 +921,7 @@ export async function promptFindServiceNumber(ctx) {
  */
 export async function showDigitalProducts(ctx, category = 'all', page = 1) {
   const userId = ctx.from?.id;
+  if (userId) clearAllUserInteractiveStates(userId);
   const lang = userId ? await getUserLanguage(userId) : 'en';
 
   if (ctx.callbackQuery) {
@@ -994,6 +1000,7 @@ export async function showDigitalProducts(ctx, category = 'all', page = 1) {
  */
 export async function showDigitalProductDetails(ctx, productId) {
   const userId = ctx.from?.id;
+  if (userId) clearAllUserInteractiveStates(userId);
   const lang = userId ? await getUserLanguage(userId) : 'en';
 
   if (ctx.callbackQuery) {
@@ -1232,6 +1239,7 @@ export async function showDigitalProductDetails(ctx, productId) {
  */
 export async function startSmmOrder(ctx, productId) {
   const userId = String(ctx.from?.id);
+  clearAllUserInteractiveStates(userId);
   const lang = ctx.from?.id ? await getUserLanguage(ctx.from.id) : 'en';
   if (ctx.callbackQuery) await ctx.answerCbQuery().catch(() => {});
 
@@ -1356,11 +1364,12 @@ export async function promptSmmQuantity(ctx, linkInput) {
   }
   presetRows.push([Markup.button.callback(t(lang, 'btn_cancel'), `digital_product:${product.id}`)]);
 
+  const safeCleanLink = escapeHtml(cleanLink);
   const text = lang === 'km'
     ? [
         `🔢 <b>ជំហានទី ២/២៖ ជ្រើសរើស ឬវាយចំនួន (Quantity)</b>`,
         `━━━━━━━━━━━━━━━━━━━━`,
-        `🔗 <b>គោលដៅ៖</b> <code>${cleanLink}</code>`,
+        `🔗 <b>គោលដៅ៖</b> <code>${safeCleanLink}</code>`,
         `🪙 <b>តម្លៃ៖</b> <code>${rateLabel} / 1,000</code>`,
         `📊 <b>អប្បបរមា៖</b> <code>${minQty.toLocaleString()}</code> | <b>អតិបរមា៖</b> <code>${maxQty.toLocaleString()}</code>`,
         `━━━━━━━━━━━━━━━━━━━━`,
@@ -1370,7 +1379,7 @@ export async function promptSmmQuantity(ctx, linkInput) {
       ? [
           `🔢 <b>第 2/2 步：选择或输入下单数量</b>`,
           `━━━━━━━━━━━━━━━━━━━━`,
-          `🔗 <b>目标链接：</b> <code>${cleanLink}</code>`,
+          `🔗 <b>目标链接：</b> <code>${safeCleanLink}</code>`,
           `🪙 <b>单价：</b> <code>${rateLabel} / 1,000</code>`,
           `📊 <b>最小数量：</b> <code>${minQty.toLocaleString()}</code> | <b>最大数量：</b> <code>${maxQty.toLocaleString()}</code>`,
           `━━━━━━━━━━━━━━━━━━━━`,
@@ -1379,7 +1388,7 @@ export async function promptSmmQuantity(ctx, linkInput) {
       : [
           `🔢 <b>STEP 2/2: CHOOSE OR TYPE QUANTITY</b>`,
           `━━━━━━━━━━━━━━━━━━━━`,
-          `🔗 <b>Target:</b> <code>${cleanLink}</code>`,
+          `🔗 <b>Target:</b> <code>${safeCleanLink}</code>`,
           `🪙 <b>Rate:</b> <code>${rateLabel} / 1,000</code>`,
           `📊 <b>Min:</b> <code>${minQty.toLocaleString()}</code> | <b>Max:</b> <code>${maxQty.toLocaleString()}</code>`,
           `━━━━━━━━━━━━━━━━━━━━`,
@@ -1430,7 +1439,10 @@ export async function showSmmOrderPreview(ctx, productId, qtyInput) {
         : (lang === 'zh'
           ? `⚠️ 请输入介于 <code>${minQty.toLocaleString()}</code> 到 <code>${maxQty.toLocaleString()}</code> 之间的整数数量。`
           : `⚠️ Please enter a quantity between <code>${minQty.toLocaleString()}</code> and <code>${maxQty.toLocaleString()}</code>.`),
-      { parse_mode: 'HTML' }
+      {
+        parse_mode: 'HTML',
+        ...Markup.inlineKeyboard([[Markup.button.callback(t(lang, 'btn_cancel'), `digital_product:${product.id}`)]]),
+      }
     );
     return;
   }
@@ -1443,13 +1455,14 @@ export async function showSmmOrderPreview(ctx, productId, qtyInput) {
   const wallet = await getWallet(userId);
   const currentBal = Number(wallet?.balance || 0);
   const hasEnough = currentBal >= totalCost;
+  const safeSessionLink = escapeHtml(session.link);
 
   const text = lang === 'km'
     ? [
         `🗳️ <b>បញ្ជាក់ការកម្ម៉ង់ SOCIAL MEDIA</b>`,
         `━━━━━━━━━━━━━━━━━━━━`,
-        `📦 <b>សេវាកម្ម៖</b> ${product.name}`,
-        `🔗 <b>គោលដៅ៖</b> <code>${session.link}</code>`,
+        `📦 <b>សេវាកម្ម៖</b> ${escapeHtml(product.name)}`,
+        `🔗 <b>គោលដៅ៖</b> <code>${safeSessionLink}</code>`,
         `🔢 <b>ចំនួន៖</b> <code>${qty.toLocaleString()}</code>`,
         `💰 <b>តម្លៃសរុប៖</b> <code>${formatCurrency(totalCost)}</code>`,
         `💳 <b>សមតុល្យកាបូប៖</b> <code>${formatCurrency(currentBal)}</code>`,
@@ -1463,8 +1476,8 @@ export async function showSmmOrderPreview(ctx, productId, qtyInput) {
       ? [
           `🗳️ <b>确认社交媒体下单</b>`,
           `━━━━━━━━━━━━━━━━━━━━`,
-          `📦 <b>服务名称：</b> ${product.name}`,
-          `🔗 <b>目标链接：</b> <code>${session.link}</code>`,
+          `📦 <b>服务名称：</b> ${escapeHtml(product.name)}`,
+          `🔗 <b>目标链接：</b> <code>${safeSessionLink}</code>`,
           `🔢 <b>购买数量：</b> <code>${qty.toLocaleString()}</code>`,
           `💰 <b>应付总额：</b> <code>${formatCurrency(totalCost)}</code>`,
           `💳 <b>当前余额：</b> <code>${formatCurrency(currentBal)}</code>`,
@@ -1477,8 +1490,8 @@ export async function showSmmOrderPreview(ctx, productId, qtyInput) {
       : [
           `🗳️ <b>CONFIRM SOCIAL MEDIA ORDER</b>`,
           `━━━━━━━━━━━━━━━━━━━━`,
-          `📦 <b>Service:</b> ${product.name}`,
-          `🔗 <b>Target:</b> <code>${session.link}</code>`,
+          `📦 <b>Service:</b> ${escapeHtml(product.name)}`,
+          `🔗 <b>Target:</b> <code>${safeSessionLink}</code>`,
           `🔢 <b>Quantity:</b> <code>${qty.toLocaleString()}</code>`,
           `💰 <b>Total Price:</b> <code>${formatCurrency(totalCost)}</code>`,
           `💳 <b>Your Wallet Balance:</b> <code>${formatCurrency(currentBal)}</code>`,
@@ -1610,15 +1623,17 @@ export async function confirmSmmOrder(ctx, productId, qtyInput) {
       deliveredData: `${link} | Qty: ${qty}`,
     });
 
+    const safeLink = escapeHtml(link);
+    const safeProdName = escapeHtml(product.name);
     // 5. Notify Order Channel
     const smmNotice = [
       `🗳️ <b>New Social Media Order!</b>`,
       `━━━━━━━━━━━━━━━━━━━━`,
-      `👤 User: @${ctx.from.username || 'unknown'} (<code>${userId}</code>)`,
-      `📦 Service: <b>${product.name}</b>`,
-      `🔗 Target: <code>${link}</code>`,
+      `👤 User: @${escapeHtml(ctx.from.username || 'unknown')} (<code>${userId}</code>)`,
+      `📦 Service: <b>${safeProdName}</b>`,
+      `🔗 Target: <code>${safeLink}</code>`,
       `🔢 Quantity: <b>${qty.toLocaleString()}</b>`,
-      `🔖 Order Ref: <code>${orderRes.orderRef}</code>`,
+      `🔖 Order Ref: <code>${escapeHtml(orderRes.orderRef)}</code>`,
       `💰 Price Charged: <b>${formatCurrency(custPrice)}</b>`,
       `📉 Supplier Cost: $${baseCost.toFixed(4)}`,
       `💵 <b>Net Profit: +${formatCurrency(profitAmount)}</b> (Margin: ${config.pricing.smmProfitMarginPercent}%)`,
@@ -1636,10 +1651,10 @@ export async function confirmSmmOrder(ctx, productId, qtyInput) {
       ? [
           `🎉 <b>ការកម្ម៉ង់ SOCIAL MEDIA ជោគជ័យ!</b>`,
           `━━━━━━━━━━━━━━━━━━━━`,
-          `📦 <b>សេវាកម្ម៖</b> ${product.name}`,
-          `🔗 <b>គោលដៅ៖</b> <code>${link}</code>`,
+          `📦 <b>សេវាកម្ម៖</b> ${safeProdName}`,
+          `🔗 <b>គោលដៅ៖</b> <code>${safeLink}</code>`,
           `🔢 <b>ចំនួន៖</b> <code>${qty.toLocaleString()}</code>`,
-          `🔖 <b>លេខយោង៖</b> <code>${orderRes.orderRef}</code>`,
+          `🔖 <b>លេខយោង៖</b> <code>${escapeHtml(orderRes.orderRef)}</code>`,
           `💰 <b>តម្លៃបានបង់៖</b> <code>${formatCurrency(custPrice)}</code>`,
           `💵 <b>សមតុល្យនៅសល់៖</b> <code>${formatCurrency(updatedWallet.balance)}</code>`,
           `━━━━━━━━━━━━━━━━━━━━`,
@@ -1649,10 +1664,10 @@ export async function confirmSmmOrder(ctx, productId, qtyInput) {
         ? [
             `🎉 <b>社交媒体订单提交成功！</b>`,
             `━━━━━━━━━━━━━━━━━━━━`,
-            `📦 <b>服务名称：</b> ${product.name}`,
-            `🔗 <b>目标链接：</b> <code>${link}</code>`,
+            `📦 <b>服务名称：</b> ${safeProdName}`,
+            `🔗 <b>目标链接：</b> <code>${safeLink}</code>`,
             `🔢 <b>下单数量：</b> <code>${qty.toLocaleString()}</code>`,
-            `🔖 <b>订单编号：</b> <code>${orderRes.orderRef}</code>`,
+            `🔖 <b>订单编号：</b> <code>${escapeHtml(orderRes.orderRef)}</code>`,
             `💰 <b>实付金额：</b> <code>${formatCurrency(custPrice)}</code>`,
             `💵 <b>剩余余额：</b> <code>${formatCurrency(updatedWallet.balance)}</code>`,
             `━━━━━━━━━━━━━━━━━━━━`,
@@ -1661,10 +1676,10 @@ export async function confirmSmmOrder(ctx, productId, qtyInput) {
         : [
             `🎉 <b>SOCIAL MEDIA ORDER SUBMITTED!</b>`,
             `━━━━━━━━━━━━━━━━━━━━`,
-            `📦 <b>Service:</b> ${product.name}`,
-            `🔗 <b>Target:</b> <code>${link}</code>`,
+            `📦 <b>Service:</b> ${safeProdName}`,
+            `🔗 <b>Target:</b> <code>${safeLink}</code>`,
             `🔢 <b>Quantity:</b> <code>${qty.toLocaleString()}</code>`,
-            `🔖 <b>Order Ref:</b> <code>${orderRes.orderRef}</code>`,
+            `🔖 <b>Order Ref:</b> <code>${escapeHtml(orderRes.orderRef)}</code>`,
             `💰 <b>Amount Paid:</b> <code>${formatCurrency(custPrice)}</code>`,
             `💵 <b>Remaining Balance:</b> <code>${formatCurrency(updatedWallet.balance)}</code>`,
             `━━━━━━━━━━━━━━━━━━━━`,

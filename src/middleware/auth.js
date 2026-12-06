@@ -33,7 +33,7 @@ export async function authMiddleware(ctx, next) {
         : '🛠️ The store is temporarily under maintenance. Please try again later.');
 
     if (ctx.callbackQuery) {
-      await ctx.answerCbQuery(message, { show_alert: true });
+      await ctx.answerCbQuery(message, { show_alert: true }).catch(() => {});
     } else if (ctx.message) {
       await ctx.reply(message);
     }
@@ -44,7 +44,7 @@ export async function authMiddleware(ctx, next) {
   const banStatus = await getUserBanStatus(ctx.from.id);
   if (banStatus.is_banned) {
     if (ctx.callbackQuery) {
-      await ctx.answerCbQuery('Your account has been suspended. Please contact support.', { show_alert: true });
+      await ctx.answerCbQuery('Your account has been suspended. Please contact support.', { show_alert: true }).catch(() => {});
     } else if (ctx.message) {
       await ctx.reply('🚫 Your account has been suspended. Please contact support.');
     }

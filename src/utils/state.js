@@ -34,3 +34,16 @@ export function clearUserDepositState(userId) {
   const key = String(userId);
   pendingDepositByUser.delete(key);
 }
+
+/**
+ * Clear all interactive multi-step user input states (search, SMM, deposit, cart)
+ * so navigating or cancelling never leaves a stale text-capture trap.
+ */
+export function clearAllUserInteractiveStates(userId) {
+  const key = String(userId);
+  pendingServiceSearchByUser.delete(key);
+  pendingSmmOrderByUser.delete(key);
+  pendingDepositByUser.delete(key);
+  customerCart.delete(key);
+  pendingPurchases.delete(key);
+}

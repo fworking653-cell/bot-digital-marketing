@@ -22,7 +22,7 @@ import {
   checkSmmOrderStatus,
 } from './handlers/catalog.js';
 import { fetchSmsCode } from './handlers/sms.js';
-import { showWallet, showTopUp, promptCustomTopUpAmount, selectDepositMethod, showDepositInstructions, showPaymentInstructions, handleDepositPaid } from './handlers/wallet.js';
+import { showWallet, showTopUp, promptCustomTopUpAmount, selectDepositMethod, showDepositInstructions, showPaymentInstructions, handleDepositPaid, autoApproveFromGroupMessage } from './handlers/wallet.js';
 import { showOrders } from './handlers/orders.js';
 import {
   showAdminDashboard,
@@ -123,7 +123,7 @@ bot.use(async (ctx, next) => {
 bot.command(['start', 'menu'], handleStart);
 bot.command(['wallet', 'mywallet', 'account', 'myaccount', 'profile'], showWallet);
 bot.command(['countries', 'buy', 'shop', 'store'], (ctx) => showCountries(ctx, 1));
-bot.command(['code', 'otp', 'login', 'getcode'], fetchSmsCode);
+bot.command(['code', 'otp', 'login', 'getcode'], (ctx) => fetchSmsCode(ctx));
 bot.command(['orders', 'myorders', 'myaccounts', 'history'], showOrders);
 bot.command(['guide', 'howitworks'], (ctx) => showHowItWorks(ctx));
 bot.command(['support', 'help'], showSupport);
@@ -298,7 +298,7 @@ bot.action(/^countries_page:(\d+)$/, (ctx) => showCountries(ctx, Number(ctx.matc
 bot.action(/^country:(.+)$/, (ctx) => buyCountry(ctx, ctx.match[1]));
 bot.action(/^confirm_purchase:(.+)$/, (ctx) => confirmPurchase(ctx, ctx.match[1]));
 bot.action('cancel_purchase', cancelPurchase);
-bot.action('get_code', fetchSmsCode);
+bot.action('get_code', (ctx) => fetchSmsCode(ctx));
 bot.action(['wallet', 'my_account'], showWallet);
 bot.action('topup', (ctx) => showTopUp(ctx, 'ABA'));
 bot.action('topup_custom', promptCustomTopUpAmount);
@@ -376,8 +376,9 @@ bot.action(/^approve_topup:(\d+)$/, (ctx) => approveTopUp(ctx, ctx.match[1]));
 bot.action(/^reject_topup:(\d+)$/, (ctx) => rejectTopUp(ctx, ctx.match[1]));
 bot.action('noop', (ctx) => ctx.answerCbQuery());
 
-// 6. Generic Message Listeners (Text, Photos, Receipts)
+// 6. Generic Message Listeners (Text, Channel Posts, Photos, Receipts)
 bot.on('text', handleTextMessage);
+bot.on('channel_post', (ctx) => autoApproveFromGroupMessage(ctx));
 bot.on(['photo', 'document'], handleMediaMessage);
 
 // 7. Global Error Handler

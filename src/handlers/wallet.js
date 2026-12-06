@@ -30,7 +30,7 @@ import {
   claimBankTransaction,
   getUserLanguage,
 } from '../db/index.js';
-import { pendingDepositByUser, clearUserDepositState } from '../utils/state.js';
+import { pendingDepositByUser, clearUserDepositState, clearAllUserInteractiveStates } from '../utils/state.js';
 import { isAdminUser } from '../middleware/auth.js';
 import { formatCurrency, escapeHtml } from '../utils/formatters.js';
 import { t } from '../utils/i18n.js';
@@ -63,6 +63,7 @@ function resolveLoyaltyTier(totalSpent = 0, lang = 'en') {
  */
 export async function showWallet(ctx) {
   const userId = ctx.from.id;
+  clearAllUserInteractiveStates(userId);
   const lang = await getUserLanguage(userId);
   const usernameHandle = ctx.from.username ? ` (@${escapeHtml(ctx.from.username)})` : '';
   const name = [ctx.from.first_name, ctx.from.last_name].filter(Boolean).join(' ') || 'Customer';
@@ -129,6 +130,7 @@ export async function showWallet(ctx) {
  */
 export async function showTopUp(ctx, method = 'ABA') {
   const userId = ctx.from.id;
+  clearAllUserInteractiveStates(userId);
   const lang = await getUserLanguage(userId);
   const wallet = await getWallet(userId);
   const balance = Number(wallet?.balance || 0);
