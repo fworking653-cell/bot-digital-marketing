@@ -190,26 +190,28 @@ export function getCountryFlag(code, name = '') {
 export const COUNTRY_DIAL_CODES = {
   AF: '93', AL: '355', DZ: '213', AI: '1264', AO: '244', AR: '54', AM: '374',
   AW: '297', AU: '61', AT: '43', AZ: '994', BS: '1242', BH: '973', BD: '880',
-  BY: '375', BE: '32', BZ: '501', BO: '591', BW: '267', BR: '55', BG: '359',
-  BT: '975', KH: '855', CA: '1', CL: '56', CN: '86', CO: '57', KM: '269',
-  CG: '242', CR: '506', CI: '225', HR: '385', CU: '53', CZ: '420', DK: '45',
-  DJ: '253', DM: '1767', EC: '593', EG: '20', SV: '503', EE: '372', ET: '251',
-  FJ: '679', FI: '358', FR: '33', GA: '241', GE: '995', DE: '49', GH: '233',
-  GR: '30', GD: '1473', GT: '502', HT: '509', HK: '852', HU: '36', IN: '91',
+  BY: '375', BE: '32', BZ: '501', BM: '1441', BO: '591', BW: '267', BR: '55',
+  BG: '359', BT: '975', KH: '855', CA: '1', CV: '238', CL: '56', CN: '86',
+  CO: '57', KM: '269', CG: '242', CR: '506', CI: '225', HR: '385', CU: '53',
+  CZ: '420', DK: '45', DJ: '253', DM: '1767', DO: '1809', EC: '593', EG: '20',
+  SV: '503', EE: '372', ET: '251', FJ: '679', FI: '358', FR: '33', GA: '241',
+  GE: '995', DE: '49', GH: '233', GL: '299', GP: '590', GR: '30', GD: '1473',
+  GT: '502', GY: '592', HT: '509', HN: '504', HK: '852', HU: '36', IN: '91',
   ID: '62', IR: '98', IQ: '964', IE: '353', IL: '972', IT: '39', JP: '81',
-  JO: '962', KZ: '7', KE: '254', KI: '686', KW: '965', KG: '996', LA: '856',
-  LV: '371', LB: '961', LS: '266', LY: '218', LT: '370', LU: '352', MO: '853',
-  MG: '261', MW: '265', MY: '60', MV: '960', MT: '356', MU: '230', MX: '52',
-  MD: '373', MN: '976', MA: '212', MM: '95', NP: '977', NL: '31', NZ: '64',
-  NI: '505', NG: '234', NO: '47', OM: '968', PK: '92', PW: '680', PS: '970',
-  PA: '507', PG: '675', PE: '51', PH: '63', PL: '48', PT: '351', PR: '1787',
-  QA: '974', RO: '40', RU: '7', LC: '1758', VC: '1784', ST: '239', SA: '966',
-  SN: '221', RS: '381', SC: '248', SL: '232', SG: '65', SK: '421', SI: '386',
-  SB: '677', SO: '252', ZA: '27', KR: '82', ES: '34', LK: '94', SD: '249',
-  SZ: '268', SE: '46', CH: '41', SY: '963', TW: '886', TJ: '992', TZ: '255',
-  TD: '235', TH: '66', TO: '676', TN: '216', TR: '90', TM: '993', UG: '256',
-  UA: '380', AE: '971', GB: '44', UK: '44', US: '1', UZ: '998', VE: '58',
-  VN: '84', WS: '685', YE: '967', ZM: '260',
+  JO: '962', KZ: '7', KE: '254', KI: '686', KW: '965', KY: '1345', KG: '996',
+  LA: '856', LV: '371', LB: '961', LS: '266', LY: '218', LT: '370', LU: '352',
+  MO: '853', MG: '261', MW: '265', MY: '60', MV: '960', MT: '356', MR: '222',
+  MU: '230', MX: '52', MD: '373', MN: '976', MA: '212', MM: '95', NP: '977',
+  NL: '31', NZ: '64', NI: '505', NG: '234', NO: '47', OM: '968', PK: '92',
+  PW: '680', PS: '970', PA: '507', PY: '595', PG: '675', PE: '51', PH: '63',
+  PL: '48', PT: '351', PR: '1787', QA: '974', RO: '40', RU: '7', LC: '1758',
+  VC: '1784', ST: '239', SA: '966', SN: '221', RS: '381', SC: '248', SL: '232',
+  SG: '65', SK: '421', SI: '386', SB: '677', SO: '252', ZA: '27', KR: '82',
+  ES: '34', LK: '94', SR: '597', SD: '249', SZ: '268', SE: '46', CH: '41',
+  SY: '963', TW: '886', TJ: '992', TZ: '255', TD: '235', TH: '66', TO: '676',
+  TT: '1868', TN: '216', TR: '90', TM: '993', UG: '256', UA: '380', AE: '971',
+  GB: '44', UK: '44', US: '1', UZ: '998', VE: '58', VN: '84', WS: '685',
+  YE: '967', ZM: '260',
 };
 
 /**
@@ -250,8 +252,9 @@ export function matchesCountryQuery(code, country, rawQuery) {
 
   const shortCode = getCountryShortCode(code, country?.name);
   const normalizedShort = shortCode === 'UK' ? 'GB' : shortCode;
-  const fullName = getCountryFullName(code, country?.name).toLowerCase();
-  const rawName = String(country?.name || '').toLowerCase();
+  const stripAccents = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const fullName = stripAccents(getCountryFullName(code, country?.name));
+  const rawName = stripAccents(country?.name || '');
   const dialCode = getCountryDialCode(code, country?.name);
 
   // 1. Flag emoji match (e.g. 🇰🇭 -> KH)
@@ -261,7 +264,7 @@ export function matchesCountryQuery(code, country, rawQuery) {
     if (normalizedShort === targetIso) return true;
   }
 
-  const qLower = query.toLowerCase();
+  const qLower = stripAccents(query);
   const qCleanCode = qLower.replace(/[^a-z]/g, '').toUpperCase();
   const qDigits = query.replace(/[^0-9]/g, '');
 
