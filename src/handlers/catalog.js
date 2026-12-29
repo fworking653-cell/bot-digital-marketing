@@ -346,29 +346,30 @@ export async function handleCountrySearch(ctx, query) {
       }
 
       if (liveQty <= 0) {
+        const cleanLiveName = escapeHtml(liveName.replace(/[\u{1F1E6}-\u{1F1FF}]/gu, '').trim());
         const outOfStockText = lang === 'km'
           ? [
-              `⚠️ <b>${liveFlag} ${escapeHtml(liveName)}${dialText} — អស់ពីស្តុកបណ្តោះអាសន្ន</b>`,
+              `⚠️ <b>${liveFlag} ${cleanLiveName}${dialText} — អស់ពីស្តុកបណ្តោះអាសន្ន</b>`,
               `━━━━━━━━━━━━━━━━━━━━`,
-              `📦 <b>ស្ថានភាពស្តុក៖</b> 🔴 Out of Stock (<code>0</code>)`,
-              `ℹ️ <i>ប្រព័ន្ធស្វែងរកឃើញប្រទេសនេះត្រឹមត្រូវ ប៉ុន្តែអ្នកផ្គត់ផ្គង់ (Supplier) កំពុងអស់លេខបណ្តោះអាសន្ន។</i>`,
+              `📦 <b>ស្ថានភាពស្តុក៖</b> 🔴 អស់ពីស្តុក (<code>0</code>)`,
+              `ℹ️ <i>សូមអភ័យទោស! គណនីសម្រាប់ ${cleanLiveName} កំពុងអស់ពីស្តុកបណ្តោះអាសន្ន ហើយនឹងបញ្ចូលស្តុកវិញឆាប់ៗនេះ។</i>`,
               ``,
-              `👇 <i>សូមជ្រើសរើសប្រទេសផ្សេង ឬព្យាយាមម្តងទៀតពេលស្តុកចូលវិញ៖</i>`,
+              `👇 <i>សូមជ្រើសរើសប្រទេសផ្សេង ឬពិនិត្យម្តងទៀតនៅពេលក្រោយ៖</i>`,
             ].join('\n')
           : (lang === 'zh'
             ? [
-                `⚠️ <b>${liveFlag} ${escapeHtml(liveName)}${dialText} — 暂时缺货</b>`,
+                `⚠️ <b>${liveFlag} ${cleanLiveName}${dialText} — 暂时缺货</b>`,
                 `━━━━━━━━━━━━━━━━━━━━`,
-                `📦 <b>库存状态：</b> 🔴 Out of Stock (<code>0</code>)`,
-                `ℹ️ <i>已匹配到该国家，但供应商当前库存为 0。</i>`,
+                `📦 <b>库存状态：</b> 🔴 缺货 (<code>0</code>)`,
+                `ℹ️ <i>抱歉！${cleanLiveName} 账号暂时售罄，我们会尽快补货。</i>`,
                 ``,
                 `👇 <i>请选择其他国家或稍后再试：</i>`,
               ].join('\n')
             : [
-                `⚠️ <b>${liveFlag} ${escapeHtml(liveName)}${dialText} — Currently Out of Stock</b>`,
+                `⚠️ <b>${liveFlag} ${cleanLiveName}${dialText} — Currently Out of Stock</b>`,
                 `━━━━━━━━━━━━━━━━━━━━`,
                 `📦 <b>Stock Status:</b> 🔴 Out of Stock (<code>0</code>)`,
-                `ℹ️ <i>Country found, but our supplier currently has 0 accounts available for ${escapeHtml(liveName)}.</i>`,
+                `ℹ️ <i>Sorry, ${cleanLiveName} accounts are temporarily sold out and will be restocked soon.</i>`,
                 ``,
                 `👇 <i>Please choose another country or check back later:</i>`,
               ].join('\n'));
