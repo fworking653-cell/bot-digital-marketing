@@ -6,6 +6,7 @@ import { authMiddleware, isAdminUser } from './middleware/auth.js';
 import { handleStart, showMainMenu, showHowItWorks, showSupport, handleFaq, showLanguageSelection, setLanguage } from './handlers/start.js';
 import {
   showCountries,
+  promptSearchCountry,
   buyCountry,
   confirmPurchase,
   cancelPurchase,
@@ -294,6 +295,7 @@ bot.action(/^smm_qty:(\d+):(\d+)$/, (ctx) => showSmmOrderPreview(ctx, ctx.match[
 bot.action(/^smm_confirm:(\d+):(\d+)$/, (ctx) => confirmSmmOrder(ctx, ctx.match[1], ctx.match[2]));
 bot.action(/^smm_status:(.+)$/, (ctx) => checkSmmOrderStatus(ctx, ctx.match[1]));
 bot.action('countries', (ctx) => showCountries(ctx, 1));
+bot.action('search_country', promptSearchCountry);
 bot.action(/^countries_page:(\d+)$/, (ctx) => showCountries(ctx, Number(ctx.match[1])));
 bot.action(/^country:(.+)$/, (ctx) => buyCountry(ctx, ctx.match[1]));
 bot.action(/^confirm_purchase:(.+)$/, (ctx) => confirmPurchase(ctx, ctx.match[1]));

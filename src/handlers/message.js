@@ -29,11 +29,13 @@ import {
   pendingAdminConfigByUser,
   pendingAdminUserAction,
   pendingServiceSearchByUser,
+  pendingCountrySearchByUser,
   pendingSmmOrderByUser,
   clearAllUserInteractiveStates,
 } from '../utils/state.js';
 import {
   showCountries,
+  handleCountrySearch,
   showStoreCategories,
   showDigitalCategories,
   promptSmmQuantity,
@@ -309,6 +311,12 @@ export async function handleTextMessage(ctx) {
       await showSmmOrderPreview(ctx, pendingSmm.productId, text.replace(/[^0-9]/g, ''));
       return;
     }
+  }
+
+  // 5.4 Check if user is searching for a Telegram account country (+855 / Cambodia / 🇰🇭)
+  if (pendingCountrySearchByUser.get(String(ctx.from.id))) {
+    pendingCountrySearchByUser.delete(String(ctx.from.id));
+    return handleCountrySearch(ctx, text);
   }
 
   // 5.5 Check if user is searching for a service number / product ID / keyword

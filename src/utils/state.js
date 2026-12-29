@@ -9,6 +9,7 @@ export const pendingDepositByUser = new Map();
 export const pendingAdminConfigByUser = new Map();
 export const pendingAdminUserAction = new Map();
 export const pendingServiceSearchByUser = new Map();
+export const pendingCountrySearchByUser = new Map();
 export const pendingSmmOrderByUser = new Map();
 
 /**
@@ -42,6 +43,7 @@ export function clearUserDepositState(userId) {
 export function clearAllUserInteractiveStates(userId) {
   const key = String(userId);
   pendingServiceSearchByUser.delete(key);
+  pendingCountrySearchByUser.delete(key);
   pendingSmmOrderByUser.delete(key);
   pendingDepositByUser.delete(key);
   customerCart.delete(key);

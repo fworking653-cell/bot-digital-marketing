@@ -60,6 +60,12 @@ export function getCountriesPaginationKeyboard(countriesList, currentPage = 1, p
   const pageItems = countriesList.slice(start, start + pageSize);
 
   const rows = [];
+
+  // Search country button at the top (above all country buttons)
+  rows.push([
+    Markup.button.callback(t(lang, 'btn_search_country'), 'search_country'),
+  ]);
+
   for (let i = 0; i < pageItems.length; i += 2) {
     const chunk = pageItems.slice(i, i + 2);
     rows.push(

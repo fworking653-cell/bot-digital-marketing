@@ -187,6 +187,110 @@ export function getCountryFlag(code, name = '') {
   return '🌍';
 }
 
+export const COUNTRY_DIAL_CODES = {
+  AF: '93', AL: '355', DZ: '213', AI: '1264', AO: '244', AR: '54', AM: '374',
+  AW: '297', AU: '61', AT: '43', AZ: '994', BS: '1242', BH: '973', BD: '880',
+  BY: '375', BE: '32', BZ: '501', BO: '591', BW: '267', BR: '55', BG: '359',
+  BT: '975', KH: '855', CA: '1', CL: '56', CN: '86', CO: '57', KM: '269',
+  CG: '242', CR: '506', CI: '225', HR: '385', CU: '53', CZ: '420', DK: '45',
+  DJ: '253', DM: '1767', EC: '593', EG: '20', SV: '503', EE: '372', ET: '251',
+  FJ: '679', FI: '358', FR: '33', GA: '241', GE: '995', DE: '49', GH: '233',
+  GR: '30', GD: '1473', GT: '502', HT: '509', HK: '852', HU: '36', IN: '91',
+  ID: '62', IR: '98', IQ: '964', IE: '353', IL: '972', IT: '39', JP: '81',
+  JO: '962', KZ: '7', KE: '254', KI: '686', KW: '965', KG: '996', LA: '856',
+  LV: '371', LB: '961', LS: '266', LY: '218', LT: '370', LU: '352', MO: '853',
+  MG: '261', MW: '265', MY: '60', MV: '960', MT: '356', MU: '230', MX: '52',
+  MD: '373', MN: '976', MA: '212', MM: '95', NP: '977', NL: '31', NZ: '64',
+  NI: '505', NG: '234', NO: '47', OM: '968', PK: '92', PW: '680', PS: '970',
+  PA: '507', PG: '675', PE: '51', PH: '63', PL: '48', PT: '351', PR: '1787',
+  QA: '974', RO: '40', RU: '7', LC: '1758', VC: '1784', ST: '239', SA: '966',
+  SN: '221', RS: '381', SC: '248', SL: '232', SG: '65', SK: '421', SI: '386',
+  SB: '677', SO: '252', ZA: '27', KR: '82', ES: '34', LK: '94', SD: '249',
+  SZ: '268', SE: '46', CH: '41', SY: '963', TW: '886', TJ: '992', TZ: '255',
+  TD: '235', TH: '66', TO: '676', TN: '216', TR: '90', TM: '993', UG: '256',
+  UA: '380', AE: '971', GB: '44', UK: '44', US: '1', UZ: '998', VE: '58',
+  VN: '84', WS: '685', YE: '967', ZM: '260',
+};
+
+/**
+ * Resolves the international phone dial code (without '+') for a country ISO code.
+ */
+export function getCountryDialCode(code, name = '') {
+  const shortCode = getCountryShortCode(code, name);
+  return COUNTRY_DIAL_CODES[shortCode] || '';
+}
+
+/**
+ * Converts a flag emoji (e.g. 🇰🇭) into its 2-letter ISO code (e.g. 'KH').
+ * Returns empty string if no flag emoji is present.
+ */
+export function flagEmojiToIso(text) {
+  const str = String(text || '');
+  const codePoints = [...str].map((ch) => ch.codePointAt(0));
+  for (let i = 0; i < codePoints.length - 1; i++) {
+    const a = codePoints[i];
+    const b = codePoints[i + 1];
+    if (a >= 0x1F1E6 && a <= 0x1F1FF && b >= 0x1F1E6 && b <= 0x1F1FF) {
+      return (
+        String.fromCharCode(65 + (a - 0x1F1E6)) +
+        String.fromCharCode(65 + (b - 0x1F1E6))
+      );
+    }
+  }
+  return '';
+}
+
+/**
+ * Matches a country entry against a user search query:
+ * supports dial code (+855 / 855), country name (cambodia), ISO code (KH), or flag emoji (🇰🇭).
+ */
+export function matchesCountryQuery(code, country, rawQuery) {
+  const query = String(rawQuery || '').trim();
+  if (!query) return false;
+
+  const shortCode = getCountryShortCode(code, country?.name);
+  const normalizedShort = shortCode === 'UK' ? 'GB' : shortCode;
+  const fullName = getCountryFullName(code, country?.name).toLowerCase();
+  const rawName = String(country?.name || '').toLowerCase();
+  const dialCode = getCountryDialCode(code, country?.name);
+
+  // 1. Flag emoji match (e.g. 🇰🇭 -> KH)
+  const isoFromFlag = flagEmojiToIso(query);
+  if (isoFromFlag) {
+    const targetIso = isoFromFlag === 'UK' ? 'GB' : isoFromFlag;
+    if (normalizedShort === targetIso) return true;
+  }
+
+  const qLower = query.toLowerCase();
+  const qCleanCode = qLower.replace(/[^a-z]/g, '').toUpperCase();
+  const qDigits = query.replace(/[^0-9]/g, '');
+
+  // 2. Dial code match (e.g. +855, 855, +1)
+  if (qDigits && query.replace(/[+\s\-()0-9]/g, '').length === 0) {
+    if (dialCode && (dialCode === qDigits || dialCode.startsWith(qDigits))) {
+      return true;
+    }
+  }
+
+  // 3. Exact ISO code match (e.g. KH, US, GB/UK)
+  if (qCleanCode.length === 2 && (qCleanCode === shortCode || qCleanCode === normalizedShort || (qCleanCode === 'UK' && normalizedShort === 'GB'))) {
+    return true;
+  }
+
+  // 4. Country name match (supports full or partial name, e.g. "cambodia", "camb", "united")
+  if (qLower.length >= 3 && (fullName.includes(qLower) || rawName.includes(qLower))) {
+    return true;
+  }
+
+  // 5. Combined query (e.g. "+855 cambodia 🇰🇭")
+  const tokens = qLower.split(/\s+/).filter(Boolean);
+  if (tokens.length > 1) {
+    return tokens.some((tok) => matchesCountryQuery(code, country, tok));
+  }
+
+  return false;
+}
+
 /**
  * Normalizes price values from API or database.
  */

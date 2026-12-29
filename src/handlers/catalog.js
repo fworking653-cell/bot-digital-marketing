@@ -33,6 +33,7 @@ import {
   clearUserCartState,
   clearAllUserInteractiveStates,
   pendingServiceSearchByUser,
+  pendingCountrySearchByUser,
   pendingSmmOrderByUser,
   clearUserSmmState,
 } from '../utils/state.js';
@@ -46,6 +47,8 @@ import {
   getCountryFlag,
   getCountryShortCode,
   getCountryFullName,
+  getCountryDialCode,
+  matchesCountryQuery,
   formatCurrency,
   formatStock,
   calculateCustomerPrice,
@@ -151,21 +154,40 @@ export async function showCountries(ctx, page = 1, forceRefresh = false) {
   const totalPages = Math.max(1, Math.ceil(allowed.length / PAGE_SIZE));
   const safePage = Math.min(Math.max(Number(page) || 1, 1), totalPages);
 
+  // Calculate total stock countries & total available accounts across all countries
+  const totalCountries = allowed.length;
+  const totalAccounts = allowed.reduce((sum, [_, country]) => {
+    const rawStock = country?.qty ?? country?.count ?? country?.stock ?? country?.quantity;
+    const num = Number(rawStock);
+    return sum + (Number.isFinite(num) && num > 0 ? num : 0);
+  }, 0);
+  const totalAccountsFormatted = totalAccounts.toLocaleString('en-US');
+
   const availTitle = lang === 'km'
-    ? `🌍 <b>គណនី Telegram ដែលមានស្រាប់ (${allowed.length})</b>`
+    ? `🌍 <b>ប្រទេសមានក្នុងស្តុកសរុប៖</b> <code>${totalCountries}</code> ប្រទេស`
     : (lang === 'zh'
-      ? `🌍 <b>可用 Telegram 账号列表 (${allowed.length})</b>`
-      : `🌍 <b>AVAILABLE TELEGRAM ACCOUNTS (${allowed.length})</b>`);
+      ? `🌍 <b>有货国家总数：</b> <code>${totalCountries}</code> 个`
+      : `🌍 <b>Stock Countries Total:</b> <code>${totalCountries}</code>`);
+  const accountsTotalLine = lang === 'km'
+    ? `📦 <b>គណនីមានក្នុងស្តុកសរុប៖</b> <code>${totalAccountsFormatted}</code> គណនី`
+    : (lang === 'zh'
+      ? `📦 <b>可用账号总数：</b> <code>${totalAccountsFormatted}</code> 个`
+      : `📦 <b>Total Accounts Available:</b> <code>${totalAccountsFormatted}</code>`);
   const pageLabel = lang === 'km' ? 'ទំព័រ' : (lang === 'zh' ? '页码' : 'Page');
   const stockLabel = lang === 'km' ? 'ស្ថានភាពស្តុក' : (lang === 'zh' ? '库存状态' : 'Stock Status');
   const instantLabel = lang === 'km' ? '🟢 ផ្ញើលេខស្វ័យប្រវត្តិភ្លាមៗ' : (lang === 'zh' ? '🟢 全自动即时发货' : '🟢 Instant Automated Delivery');
-  const tapHint = lang === 'km' ? '👇 <i>ចុចលើប្រទេសខាងក្រោមដើម្បីទិញ៖</i>' : (lang === 'zh' ? '👇 <i>点击下方国家按钮查看详情并购买：</i>' : '👇 <i>Tap any country below to select and view details:</i>');
+  const tapHint = lang === 'km'
+    ? '👇 <i>ចុចស្វែងរក ឬជ្រើសរើសប្រទេសខាងក្រោមដើម្បីទិញ៖</i>'
+    : (lang === 'zh'
+      ? '👇 <i>点击上方搜索或点击下方国家按钮查看详情并购买：</i>'
+      : '👇 <i>Tap Search or any country below to select and buy:</i>');
 
   const text = [
     `⚡ <b>${config.brand.name.toUpperCase()}</b> ⚡`,
     `<i>${t(lang, 'welcome_tagline')}</i>`,
     `━━━━━━━━━━━━━━━━━━━━`,
     availTitle,
+    ...(totalAccounts > 0 ? [accountsTotalLine] : []),
     `📄 <b>${pageLabel}:</b> <code>${safePage} / ${totalPages}</code>`,
     `⚡ <b>${stockLabel}:</b> <b>${instantLabel}</b>`,
     `━━━━━━━━━━━━━━━━━━━━`,
@@ -189,6 +211,137 @@ export async function showCountries(ctx, page = 1, forceRefresh = false) {
   await ctx.reply(text, {
     parse_mode: 'HTML',
     ...keyboard,
+  });
+}
+
+/**
+ * Prompt customer to search a country by dial code (+855), name (cambodia), ISO (KH), or flag emoji (🇰🇭)
+ */
+export async function promptSearchCountry(ctx) {
+  if (ctx.callbackQuery) {
+    await ctx.answerCbQuery().catch(() => {});
+  }
+  const userId = String(ctx.from?.id);
+  clearAllUserInteractiveStates(userId);
+  const lang = ctx.from?.id ? await getUserLanguage(ctx.from.id) : 'en';
+  pendingCountrySearchByUser.set(userId, true);
+
+  const text = [
+    t(lang, 'search_country_title'),
+    `━━━━━━━━━━━━━━━━━━━━`,
+    t(lang, 'search_country_prompt'),
+    `━━━━━━━━━━━━━━━━━━━━`,
+    t(lang, 'search_country_hint'),
+  ].join('\n');
+
+  const keyboard = Markup.inlineKeyboard([
+    [Markup.button.callback(t(lang, 'btn_back_countries'), 'countries')],
+  ]);
+
+  if (ctx.callbackQuery) {
+    try {
+      await ctx.editMessageText(text, { parse_mode: 'HTML', ...keyboard });
+      return;
+    } catch {}
+  }
+
+  await ctx.reply(text, { parse_mode: 'HTML', ...keyboard });
+}
+
+/**
+ * Execute country search query and display results (or open preview directly if 1 match)
+ */
+export async function handleCountrySearch(ctx, query) {
+  const userId = ctx.from?.id;
+  const lang = userId ? await getUserLanguage(userId) : 'en';
+  const result = await getAvailableCountries(false);
+
+  if (result.status !== 'ok' || !result.countries) {
+    await ctx.reply(t(lang, 'stock_updating_desc'), {
+      parse_mode: 'HTML',
+      ...Markup.inlineKeyboard([
+        [Markup.button.callback(t(lang, 'btn_back_countries'), 'countries')],
+        [Markup.button.callback(t(lang, 'btn_menu'), 'menu')],
+      ]),
+    });
+    return;
+  }
+
+  const allowed = Object.entries(result.countries).filter(([_, country]) => {
+    const rawStock = country?.qty ?? country?.count ?? country?.stock ?? country?.quantity;
+    const hasStock = rawStock === undefined || rawStock === null || Number(rawStock) > 0;
+    return hasStock && isCustomerAllowed(country.price);
+  });
+
+  const matches = allowed.filter(([code, country]) => matchesCountryQuery(code, country, query));
+
+  // Exact single match -> open purchase preview directly for fast buying!
+  if (matches.length === 1) {
+    return buyCountry(ctx, matches[0][0]);
+  }
+
+  const safeQuery = escapeHtml(query);
+
+  if (matches.length > 1) {
+    const displayItems = matches.slice(0, 20);
+    const rows = [
+      [Markup.button.callback(t(lang, 'btn_search_country_again'), 'search_country')],
+    ];
+
+    for (let i = 0; i < displayItems.length; i += 2) {
+      const chunk = displayItems.slice(i, i + 2);
+      rows.push(
+        chunk.map(([code, country]) => {
+          const shortCode = getCountryShortCode(code, country.name);
+          const flag = getCountryFlag(shortCode);
+          const dial = getCountryDialCode(shortCode, country.name);
+          const dialTag = dial ? ` +${dial}` : '';
+          const price = calculateCustomerPrice(country.price);
+          const displayPrice = formatCurrency(price);
+          const rawStock = country.qty ?? country.count ?? country.stock ?? country.quantity;
+          const stockNum = Number.isFinite(Number(rawStock)) ? Number(rawStock) : null;
+          const stockLabel = stockNum !== null ? ` (${stockNum})` : '';
+          return Markup.button.callback(
+            `${flag} ${shortCode}${dialTag} • ${displayPrice}${stockLabel}`,
+            `country:${code}`
+          );
+        })
+      );
+    }
+
+    rows.push([
+      Markup.button.callback(t(lang, 'btn_back_countries'), 'countries'),
+      Markup.button.callback(t(lang, 'btn_menu'), 'menu'),
+    ]);
+
+    const foundHeader = lang === 'km'
+      ? `🔍 <b>រកឃើញ ${matches.length} ប្រទេសសម្រាប់៖</b> <code>${safeQuery}</code>\n👇 <i>ចុចលើប្រទេសខាងក្រោមដើម្បីទិញ៖</i>`
+      : (lang === 'zh'
+        ? `🔍 <b>找到 ${matches.length} 个匹配国家：</b> <code>${safeQuery}</code>\n👇 <i>点击下方国家查看详情并购买：</i>`
+        : `🔍 <b>Found ${matches.length} matching countries for:</b> <code>${safeQuery}</code>\n👇 <i>Tap a country below to select and buy:</i>`);
+
+    await ctx.reply(foundHeader, {
+      parse_mode: 'HTML',
+      ...Markup.inlineKeyboard(rows),
+    });
+    return;
+  }
+
+  const notFoundText = lang === 'km'
+    ? `⚠️ <b>រកមិនឃើញប្រទេសក្នុងស្តុកសម្រាប់៖</b> <code>${safeQuery}</code>\n\nប្រទេសនេះអាចអស់ពីស្តុកបណ្តោះអាសន្ន ឬសូមសាកល្បងស្វែងរកតាមកូដ (+855), ឈ្មោះ (Cambodia) ឬទង់ជាតិ (🇰🇭)។`
+    : (lang === 'zh'
+      ? `⚠️ <b>未找到有货的匹配国家：</b> <code>${safeQuery}</code>\n\n该国家可能暂时缺货，或请尝试输入区号 (+855)、名称 (Cambodia) 或国旗 (🇰🇭) 重新搜索。`
+      : `⚠️ <b>No in-stock country found for:</b> <code>${safeQuery}</code>\n\nThis country may be temporarily out of stock, or try searching by dial code (+855), name (Cambodia), ISO (KH), or flag (🇰🇭).`);
+
+  await ctx.reply(notFoundText, {
+    parse_mode: 'HTML',
+    ...Markup.inlineKeyboard([
+      [Markup.button.callback(t(lang, 'btn_search_country_again'), 'search_country')],
+      [
+        Markup.button.callback(t(lang, 'btn_back_countries'), 'countries'),
+        Markup.button.callback(t(lang, 'btn_menu'), 'menu'),
+      ],
+    ]),
   });
 }
 
