@@ -579,6 +579,87 @@ export async function getUserSpendingSummary(userId) {
   };
 }
 
+/**
+ * Full admin analytics summary for a single user (orders, spend, profit, deposits, rewards, breakdown, last order)
+ */
+export async function getAdminUserFullStats(userId) {
+  const uid = Number(userId);
+  const [orderRow, typeRows, lastOrder, depositRow, pendingDepositRow, rewardRow] = await Promise.all([
+    get(
+      `SELECT
+        COUNT(*) AS total_orders,
+        COALESCE(SUM(CAST(price AS REAL)), 0) AS total_spent,
+        COALESCE(SUM(CAST(profit AS REAL)), 0) AS total_profit,
+        MAX(created_at) AS last_order_at
+       FROM orders
+       WHERE user_id = ?`,
+      [uid]
+    ),
+    all(
+      `SELECT
+        COALESCE(NULLIF(delivery_type, ''), 'telegram_account') AS dtype,
+        COUNT(*) AS cnt
+       FROM orders
+       WHERE user_id = ?
+       GROUP BY dtype`,
+      [uid]
+    ),
+    get(
+      `SELECT id, country_code, country_name, product_name, delivery_type, price, status, created_at
+       FROM orders
+       WHERE user_id = ?
+       ORDER BY id DESC LIMIT 1`,
+      [uid]
+    ),
+    get(
+      `SELECT
+        COUNT(*) AS approved_count,
+        COALESCE(SUM(amount), 0) AS approved_amount
+       FROM payment_requests
+       WHERE user_id = ? AND status = 'approved'`,
+      [uid]
+    ),
+    get(
+      `SELECT
+        COUNT(*) AS pending_count,
+        COALESCE(SUM(amount), 0) AS pending_amount
+       FROM payment_requests
+       WHERE user_id = ? AND status = 'pending'`,
+      [uid]
+    ),
+    get(
+      `SELECT
+        COUNT(*) AS reward_count,
+        COALESCE(SUM(reward_amount), 0) AS reward_amount
+       FROM deposit_rewards
+       WHERE user_id = ?`,
+      [uid]
+    ).catch(() => null),
+  ]);
+
+  const breakdown = { tg: 0, ai: 0, smm: 0 };
+  for (const r of typeRows || []) {
+    if (r.dtype === 'digital_product') breakdown.ai += Number(r.cnt || 0);
+    else if (r.dtype === 'smm_order') breakdown.smm += Number(r.cnt || 0);
+    else breakdown.tg += Number(r.cnt || 0);
+  }
+
+  return {
+    totalOrders: Number(orderRow?.total_orders || 0),
+    totalSpent: Number(orderRow?.total_spent || 0),
+    totalProfit: Number(orderRow?.total_profit || 0),
+    lastOrderAt: orderRow?.last_order_at || null,
+    lastOrder: lastOrder || null,
+    breakdown,
+    totalDeposits: Number(depositRow?.approved_count || 0),
+    totalDeposited: Number(depositRow?.approved_amount || 0),
+    pendingDeposits: Number(pendingDepositRow?.pending_count || 0),
+    pendingAmount: Number(pendingDepositRow?.pending_amount || 0),
+    totalRewards: Number(rewardRow?.reward_count || 0),
+    totalRewarded: Number(rewardRow?.reward_amount || 0),
+  };
+}
+
 export async function getOrderSummary() {
   const totalOrders = await get('SELECT COUNT(*) AS total FROM orders');
   const totalRevenue = await get('SELECT COALESCE(SUM(CAST(price AS REAL)), 0) AS total FROM orders WHERE price != ""');

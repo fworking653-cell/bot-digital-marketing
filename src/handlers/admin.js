@@ -31,6 +31,7 @@ import {
   getFinancialSummary,
   getAllProfiles,
   getUserProfile,
+  getAdminUserFullStats,
   findUserByQuery,
   getWallet,
   adjustWallet,
@@ -51,6 +52,7 @@ import { isAdminUser } from '../middleware/auth.js';
 import { processDepositMilestoneReward } from './wallet.js';
 import {
   formatCurrency,
+  escapeHtml,
   getCountryFlag,
   getCountryShortCode,
   calculateAiCustomerPrice,
@@ -879,25 +881,94 @@ export async function promptUserSearch(ctx) {
 }
 
 /**
- * Show Single User Details & Actions
+ * Resolves VIP level badge & next-tier progress for admin view
+ */
+function resolveAdminUserLevel(totalSpent = 0) {
+  const spent = Number(totalSpent || 0);
+  if (spent >= 100) return { label: '💎 Diamond VIP', next: null };
+  if (spent >= 50) return { label: '🥇 Gold VIP', next: { name: 'Diamond VIP', remaining: Math.max(0, 100 - spent) } };
+  if (spent >= 20) return { label: '🥈 Silver Member', next: { name: 'Gold VIP', remaining: Math.max(0, 50 - spent) } };
+  if (spent > 0) return { label: '🥉 Bronze Member', next: { name: 'Silver', remaining: Math.max(0, 20 - spent) } };
+  return { label: '✨ New Member', next: { name: 'Bronze', remaining: 0.01 } };
+}
+
+function formatAdminDate(dateStr) {
+  if (!dateStr) return 'N/A';
+  const raw = String(dateStr).trim();
+  const normalized = raw.includes('T') ? raw : `${raw.replace(' ', 'T')}Z`;
+  const d = new Date(normalized);
+  if (Number.isNaN(d.getTime())) return raw.slice(0, 10);
+  return d.toISOString().slice(0, 16).replace('T', ' ');
+}
+
+function formatLangLabel(langCode) {
+  if (langCode === 'km') return '🇰🇭 Khmer';
+  if (langCode === 'zh') return '🇨🇳 Chinese';
+  return '🇬🇧 English';
+}
+
+/**
+ * Show Single User Details & Actions (Full Profile, VIP Level, Spend, Profit & Deposits)
  */
 export async function showUserDetails(ctx, userId) {
   if (!isAdminUser(ctx)) return;
-  const profile = await getUserProfile(Number(userId));
-  const wallet = await getWallet(Number(userId));
-  const banStatus = await getUserBanStatus(Number(userId));
+  const uid = Number(userId);
+  const [profile, wallet, banStatus, stats] = await Promise.all([
+    getUserProfile(uid),
+    getWallet(uid),
+    getUserBanStatus(uid),
+    getAdminUserFullStats(uid),
+  ]);
 
-  const text = [
+  const level = resolveAdminUserLevel(stats.totalSpent);
+  const fullName = `${profile?.first_name || ''} ${profile?.last_name || ''}`.trim() || 'N/A';
+  const usernameText = profile?.username ? `@${escapeHtml(profile.username)}` : 'none';
+  const avgOrder = stats.totalOrders > 0 ? stats.totalSpent / stats.totalOrders : 0;
+
+  let lastOrderLine = 'None yet';
+  if (stats.lastOrder) {
+    const lo = stats.lastOrder;
+    const itemLabel = lo.delivery_type === 'telegram_account' || !lo.delivery_type
+      ? `${getCountryFlag(lo.country_code, lo.country_name)} ${escapeHtml(lo.country_code || lo.country_name || 'TG')}`
+      : escapeHtml((lo.product_name || lo.country_name || 'Digital').slice(0, 26));
+    lastOrderLine = `${itemLabel} • <code>${formatCurrency(lo.price)}</code> (${formatAdminDate(lo.created_at)})`;
+  }
+
+  const lines = [
     `👤 <b>User Details</b>`,
-    '',
-    `• Username: @${profile?.username || 'none'}`,
-    `• Name: ${profile?.first_name || ''} ${profile?.last_name || ''}`.trim(),
-    `• Telegram ID: <code>${userId}</code>`,
-    `• Wallet Balance: <code>${formatCurrency(wallet?.balance || 0)}</code>`,
-    `• Account Status: ${banStatus.is_banned ? '🚫 <b>BANNED</b>' : '✅ <b>Active</b>'}`,
-  ].join('\n');
+    `━━━━━━━━━━━━━━━━━━━━`,
+    `• <b>Username:</b> ${usernameText}`,
+    `• <b>Name:</b> ${escapeHtml(fullName)}`,
+    `• <b>Telegram ID:</b> <code>${uid}</code>`,
+    `• <b>Language:</b> ${formatLangLabel(profile?.language)}`,
+    `• <b>Status:</b> ${banStatus.is_banned ? `🚫 <b>BANNED</b>${banStatus.reason ? ` (<i>${escapeHtml(banStatus.reason)}</i>)` : ''}` : '✅ <b>Active</b>'}`,
+    `• <b>Member Since:</b> <code>${formatAdminDate(profile?.created_at)}</code>`,
+    `• <b>Last Active:</b> <code>${formatAdminDate(profile?.updated_at)}</code>`,
+    ``,
+    `🏆 <b>VIP Level & Spending</b>`,
+    `━━━━━━━━━━━━━━━━━━━━`,
+    `• <b>Level:</b> ${level.label}`,
+    ...(level.next
+      ? [`• <b>Next Tier:</b> <code>${formatCurrency(level.next.remaining)}</code> more → ${level.next.name}`]
+      : [`• <b>Next Tier:</b> MAX LEVEL 🎉`]),
+    `• <b>Wallet Balance:</b> <code>${formatCurrency(wallet?.balance || 0)}</code>`,
+    `• <b>Total Spent:</b> <code>${formatCurrency(stats.totalSpent)}</code>`,
+    `• <b>Total Orders:</b> <code>${stats.totalOrders}</code> (Avg: <code>${formatCurrency(avgOrder)}</code>)`,
+    `• <b>Orders Breakdown:</b> TG <code>${stats.breakdown.tg}</code> • AI <code>${stats.breakdown.ai}</code> • SMM <code>${stats.breakdown.smm}</code>`,
+    `• <b>Net Profit Generated:</b> <code>+${formatCurrency(stats.totalProfit)}</code>`,
+    ``,
+    `💳 <b>Deposits & Rewards</b>`,
+    `━━━━━━━━━━━━━━━━━━━━`,
+    `• <b>Total Deposited:</b> <code>${formatCurrency(stats.totalDeposited)}</code> (${stats.totalDeposits} approved)`,
+    ...(stats.pendingDeposits > 0
+      ? [`• <b>Pending Top-ups:</b> ⏳ <code>${stats.pendingDeposits}</code> (<code>${formatCurrency(stats.pendingAmount)}</code>)`]
+      : []),
+    `• <b>Rewards Earned:</b> <code>${formatCurrency(stats.totalRewarded)}</code> (${stats.totalRewards}x)`,
+    `• <b>Last Order:</b> ${lastOrderLine}`,
+  ];
 
-  const keyboard = getAdminUserActionsKeyboard(userId, banStatus.is_banned);
+  const text = lines.join('\n');
+  const keyboard = getAdminUserActionsKeyboard(uid, banStatus.is_banned);
 
   if (ctx.callbackQuery) {
     try {
