@@ -53,7 +53,10 @@ export function getAdminDashboardKeyboard(
       Markup.button.callback(pendingLabel, 'admin_pending_requests'),
       Markup.button.callback(autoLabel, 'admin_toggle_auto_topup'),
     ],
-    [Markup.button.callback(maintenanceLabel, 'admin_toggle_maintenance')],
+    [
+      Markup.button.callback(maintenanceLabel, 'admin_toggle_maintenance'),
+      Markup.button.callback('🎁 Rewards & Levels', 'admin_rewards_levels'),
+    ],
     [
       Markup.button.callback('👥 User Manager', 'admin_users'),
       Markup.button.callback('🔍 Search User', 'admin_search_user_prompt'),
@@ -499,6 +502,38 @@ export function getAdminSmmLimitKeyboard(currentLimit = config.pricing.smmCustom
     [
       Markup.button.callback('⬅️ Back to SMM Controls', 'admin_smm_control'),
       Markup.button.callback('🏠 Admin Dashboard', 'admin_dashboard'),
+    ],
+  ]);
+}
+
+/**
+ * Top-Up Rewards & VIP Level Limits Control Keyboard
+ */
+export function getAdminRewardsLevelsKeyboard(
+  rewardsEnabled = config.rewards?.enabled !== false,
+  rewardThreshold = config.rewards?.threshold ?? 50,
+  rewardAmount = config.rewards?.amount ?? 1,
+  silverMin = config.levels?.silver ?? 20,
+  goldMin = config.levels?.gold ?? 50,
+  diamondMin = config.levels?.diamond ?? 100
+) {
+  const toggleLabel = rewardsEnabled ? '🎁 Auto Top-Up Reward: 🟢 ON' : '🎁 Auto Top-Up Reward: 🔴 OFF';
+  return Markup.inlineKeyboard([
+    [Markup.button.callback(toggleLabel, 'admin_toggle_rewards')],
+    [
+      Markup.button.callback(`🎯 Threshold: ${formatCurrency(rewardThreshold)}`, 'admin_reward_threshold_prompt'),
+      Markup.button.callback(`💵 Bonus: ${formatCurrency(rewardAmount)}`, 'admin_reward_amount_prompt'),
+    ],
+    [
+      Markup.button.callback(`🥈 Silver: ${formatCurrency(silverMin)}`, 'admin_level_prompt:silver'),
+      Markup.button.callback(`🥇 Gold: ${formatCurrency(goldMin)}`, 'admin_level_prompt:gold'),
+    ],
+    [
+      Markup.button.callback(`💎 Diamond VIP: ${formatCurrency(diamondMin)}`, 'admin_level_prompt:diamond'),
+    ],
+    [
+      Markup.button.callback('⬅️ Back to Dashboard', 'admin_dashboard'),
+      Markup.button.callback('🏠 Store Menu', 'menu'),
     ],
   ]);
 }

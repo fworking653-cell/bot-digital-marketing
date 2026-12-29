@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import sqlite3 from 'sqlite3';
+import { config } from '../config/config.js';
 
 const dbDir = path.join(process.cwd(), 'data');
 const dbPath = path.join(dbDir, 'bot.db');
@@ -478,6 +479,21 @@ export const TOPUP_REWARD_AMOUNT = 1.0;
 
 export async function claimDepositMilestoneRewards(userId) {
   const numUserId = Number(userId);
+  const rewardsEnabled = config.rewards?.enabled !== false;
+  const threshold = Number(config.rewards?.threshold || TOPUP_REWARD_THRESHOLD);
+  const bonusPerMilestone = Number(config.rewards?.amount ?? TOPUP_REWARD_AMOUNT);
+
+  if (!rewardsEnabled || threshold <= 0 || bonusPerMilestone <= 0) {
+    return {
+      rewarded: false,
+      count: 0,
+      bonusAmount: 0,
+      totalDeposited: 0,
+      milestoneAmount: 0,
+      newBalance: null,
+    };
+  }
+
   const depositRow = await get(
     `SELECT COALESCE(SUM(amount), 0) AS total_deposited
      FROM payment_requests
@@ -486,7 +502,7 @@ export async function claimDepositMilestoneRewards(userId) {
   );
 
   const totalDeposited = Number(depositRow?.total_deposited || 0);
-  const targetMilestones = Math.floor((totalDeposited + 1e-6) / TOPUP_REWARD_THRESHOLD);
+  const targetMilestones = Math.floor((totalDeposited + 1e-6) / threshold);
 
   if (targetMilestones <= 0) {
     return {
@@ -504,15 +520,15 @@ export async function claimDepositMilestoneRewards(userId) {
   let highestMilestoneAmount = 0;
 
   for (let idx = 1; idx <= targetMilestones; idx++) {
-    const thresholdAmount = idx * TOPUP_REWARD_THRESHOLD;
+    const thresholdAmount = idx * threshold;
     const insertRes = await run(
       `INSERT OR IGNORE INTO deposit_rewards (user_id, milestone_index, threshold_amount, reward_amount)
        VALUES (?, ?, ?, ?)`,
-      [numUserId, idx, thresholdAmount, TOPUP_REWARD_AMOUNT]
+      [numUserId, idx, thresholdAmount, bonusPerMilestone]
     );
     if (insertRes.changes > 0) {
       newlyAwardedCount += 1;
-      bonusAmount = Number((bonusAmount + TOPUP_REWARD_AMOUNT).toFixed(2));
+      bonusAmount = Number((bonusAmount + bonusPerMilestone).toFixed(2));
       highestMilestoneAmount = thresholdAmount;
     }
   }

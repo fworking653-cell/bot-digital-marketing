@@ -253,6 +253,50 @@ export async function handleTextMessage(ctx) {
       return showOwnerSetupCenter(ctx);
     }
 
+    if (pendingAdminConfig.type === 'custom_reward_threshold') {
+      const { setRewardThreshold } = await import('../config/config.js');
+      const { showRewardsLevelsControl } = await import('./admin.js');
+      const val = Number(text.replace(/[^0-9.]/g, ''));
+      if (!Number.isFinite(val) || val <= 0) {
+        await ctx.reply('⚠️ Please provide a valid positive USD amount (e.g. 25, 50, or 100).');
+        return;
+      }
+      const updated = await setRewardThreshold(val);
+      await ctx.reply(`✅ <b>Top-up reward threshold updated to ${formatCurrency(updated)}</b>`, { parse_mode: 'HTML' });
+      return showRewardsLevelsControl(ctx);
+    }
+
+    if (pendingAdminConfig.type === 'custom_reward_amount') {
+      const { setRewardAmount } = await import('../config/config.js');
+      const { showRewardsLevelsControl } = await import('./admin.js');
+      const val = Number(text.replace(/[^0-9.]/g, ''));
+      if (!Number.isFinite(val) || val < 0) {
+        await ctx.reply('⚠️ Please provide a valid USD bonus amount (e.g. 0.5, 1, or 2).');
+        return;
+      }
+      const updated = await setRewardAmount(val);
+      await ctx.reply(`✅ <b>Top-up reward bonus updated to ${formatCurrency(updated)}</b>`, { parse_mode: 'HTML' });
+      return showRewardsLevelsControl(ctx);
+    }
+
+    if (
+      pendingAdminConfig.type === 'custom_level_silver' ||
+      pendingAdminConfig.type === 'custom_level_gold' ||
+      pendingAdminConfig.type === 'custom_level_diamond'
+    ) {
+      const { setLevelThreshold } = await import('../config/config.js');
+      const { showRewardsLevelsControl } = await import('./admin.js');
+      const tier = pendingAdminConfig.type.replace('custom_level_', '');
+      const val = Number(text.replace(/[^0-9.]/g, ''));
+      if (!Number.isFinite(val) || val <= 0) {
+        await ctx.reply('⚠️ Please provide a valid positive USD spending limit (e.g. 20, 50, or 100).');
+        return;
+      }
+      const updated = await setLevelThreshold(tier, val);
+      await ctx.reply(`✅ <b>${tier.toUpperCase()} level minimum spend updated to ${formatCurrency(updated)}</b>`, { parse_mode: 'HTML' });
+      return showRewardsLevelsControl(ctx);
+    }
+
     if (pendingAdminConfig.type === 'search_user') {
       const { findUserByQuery } = await import('../db/index.js');
       const { showUserDetails, showUserList } = await import('./admin.js');

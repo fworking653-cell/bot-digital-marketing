@@ -54,18 +54,24 @@ import { getTopupApprovalKeyboard } from '../keyboards/adminKeyboards.js';
  */
 function resolveLoyaltyTier(totalSpent = 0, lang = 'en') {
   const spent = Number(totalSpent || 0);
-  if (spent >= 100) return lang === 'km' ? '💎 សមាជិក Diamond VIP' : (lang === 'zh' ? '💎 钻石 VIP 会员' : '💎 Diamond VIP');
-  if (spent >= 50) return lang === 'km' ? '🥇 សមាជិក Gold VIP' : (lang === 'zh' ? '🥇 黄金 VIP 会员' : '🥇 Gold VIP');
-  if (spent >= 20) return lang === 'km' ? '🥈 សមាជិក Silver' : (lang === 'zh' ? '🥈 白银会员' : '🥈 Silver Member');
+  const silverMin = Number(config.levels?.silver || 20);
+  const goldMin = Number(config.levels?.gold || 50);
+  const diamondMin = Number(config.levels?.diamond || 100);
+  if (spent >= diamondMin) return lang === 'km' ? '💎 សមាជិក Diamond VIP' : (lang === 'zh' ? '💎 钻石 VIP 会员' : '💎 Diamond VIP');
+  if (spent >= goldMin) return lang === 'km' ? '🥇 សមាជិក Gold VIP' : (lang === 'zh' ? '🥇 黄金 VIP 会员' : '🥇 Gold VIP');
+  if (spent >= silverMin) return lang === 'km' ? '🥈 សមាជិក Silver' : (lang === 'zh' ? '🥈 白银会员' : '🥈 Silver Member');
   if (spent > 0) return lang === 'km' ? '🥉 សមាជិក Bronze' : (lang === 'zh' ? '🥉 青铜会员' : '🥉 Bronze Member');
   return lang === 'km' ? '✨ សមាជិកថ្មី' : (lang === 'zh' ? '✨ 新会员' : '✨ New Member');
 }
 
 /**
- * Builds the localized VIP $50 Top-Up Milestone Reward Tracker card
+ * Builds the localized VIP Top-Up Milestone Reward Tracker card
  */
 export function buildDepositRewardProgressCard(totalDeposited = 0, totalRewarded = 0, totalRewards = 0, lang = 'en') {
-  const step = TOPUP_REWARD_THRESHOLD;
+  if (config.rewards?.enabled === false) return '';
+  const step = Number(config.rewards?.threshold || TOPUP_REWARD_THRESHOLD);
+  const rewardBonus = Number(config.rewards?.amount ?? TOPUP_REWARD_AMOUNT);
+  if (step <= 0 || rewardBonus <= 0) return '';
   const total = Number(totalDeposited || 0);
   const cycle = Number((total % step).toFixed(2));
   const remaining = Number((step - cycle).toFixed(2));
@@ -77,26 +83,26 @@ export function buildDepositRewardProgressCard(totalDeposited = 0, totalRewarded
 
   if (lang === 'km') {
     return [
-      `<blockquote>🎁 <b>រង្វាន់បញ្ចូលលុយគ្រប់ $${step} (+${formatCurrency(TOPUP_REWARD_AMOUNT)} ហ្វ្រី)</b>`,
+      `<blockquote>🎁 <b>រង្វាន់បញ្ចូលលុយគ្រប់ $${step} (+${formatCurrency(rewardBonus)} ហ្វ្រី)</b>`,
       `• 📊 <b>វឌ្ឍនភាព៖</b> ${progressBar} <code>${formatCurrency(cycle)} / ${formatCurrency(step)}</code> (${pct}%)`,
-      `• 🎯 <b>ខ្វះត្រឹម៖</b> <code>${formatCurrency(remaining)}</code> ទៀត ➜ <b>+${formatCurrency(TOPUP_REWARD_AMOUNT)} ស្វ័យប្រវត្តិ</b>`,
+      `• 🎯 <b>ខ្វះត្រឹម៖</b> <code>${formatCurrency(remaining)}</code> ទៀត ➜ <b>+${formatCurrency(rewardBonus)} ស្វ័យប្រវត្តិ</b>`,
       `• 🏆 <b>រង្វាន់ទទួលបាន៖</b> <code>${earnedStr}</code> (${countStr}x)</blockquote>`,
     ].join('\n');
   }
 
   if (lang === 'zh') {
     return [
-      `<blockquote>🎁 <b>累计充值满 $${step} 奖励 (+${formatCurrency(TOPUP_REWARD_AMOUNT)} 赠送)</b>`,
+      `<blockquote>🎁 <b>累计充值满 $${step} 奖励 (+${formatCurrency(rewardBonus)} 赠送)</b>`,
       `• 📊 <b>当前进度：</b> ${progressBar} <code>${formatCurrency(cycle)} / ${formatCurrency(step)}</code> (${pct}%)`,
-      `• 🎯 <b>距离下次：</b> 还差 <code>${formatCurrency(remaining)}</code> ➜ <b>自动赠 +${formatCurrency(TOPUP_REWARD_AMOUNT)}</b>`,
+      `• 🎯 <b>距离下次：</b> 还差 <code>${formatCurrency(remaining)}</code> ➜ <b>自动赠 +${formatCurrency(rewardBonus)}</b>`,
       `• 🏆 <b>已获奖励：</b> <code>${earnedStr}</code> (${countStr}次)</blockquote>`,
     ].join('\n');
   }
 
   return [
-    `<blockquote>🎁 <b>$${step} TOP-UP REWARD (+${formatCurrency(TOPUP_REWARD_AMOUNT)} FREE)</b>`,
+    `<blockquote>🎁 <b>$${step} TOP-UP REWARD (+${formatCurrency(rewardBonus)} FREE)</b>`,
     `• 📊 <b>Progress:</b> ${progressBar} <code>${formatCurrency(cycle)} / ${formatCurrency(step)}</code> (${pct}%)`,
-    `• 🎯 <b>Next Bonus:</b> <code>${formatCurrency(remaining)}</code> more ➜ <b>+${formatCurrency(TOPUP_REWARD_AMOUNT)} Auto</b>`,
+    `• 🎯 <b>Next Bonus:</b> <code>${formatCurrency(remaining)}</code> more ➜ <b>+${formatCurrency(rewardBonus)} Auto</b>`,
     `• 🏆 <b>Rewards Earned:</b> <code>${earnedStr}</code> (${countStr}x)</blockquote>`,
   ].join('\n');
 }

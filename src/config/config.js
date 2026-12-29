@@ -82,6 +82,20 @@ export const config = {
     smmCustomerMaxPrice: Number(process.env.SMM_CUSTOMER_MAX_PRICE || 0),
   },
 
+  // Top-Up Milestone Rewards (Configurable from Admin Console)
+  rewards: {
+    enabled: String(process.env.TOPUP_REWARD_ENABLED || 'true').toLowerCase() !== 'false',
+    threshold: Number(process.env.TOPUP_REWARD_THRESHOLD || 50),
+    amount: Number(process.env.TOPUP_REWARD_AMOUNT || 1.0),
+  },
+
+  // VIP Customer Level Spending Thresholds (Configurable from Admin Console)
+  levels: {
+    silver: Number(process.env.LEVEL_SILVER_MIN || 20),
+    gold: Number(process.env.LEVEL_GOLD_MIN || 50),
+    diamond: Number(process.env.LEVEL_DIAMOND_MIN || 100),
+  },
+
   // Pre-configured pricing tiers & packages
   pricingPlans: [
     {
@@ -267,6 +281,61 @@ export async function toggleMaintenanceMode(persist = true) {
   return config.maintenanceMode;
 }
 
+export async function toggleRewardsEnabled(persist = true) {
+  const nextValue = !config.rewards.enabled;
+  config.rewards.enabled = nextValue;
+  if (persist) {
+    try {
+      const { setSystemSetting } = await import('../db/index.js');
+      await setSystemSetting('rewards_enabled', nextValue ? 'true' : 'false');
+    } catch {}
+  }
+  return config.rewards.enabled;
+}
+
+export async function setRewardThreshold(value, persist = true) {
+  const parsed = Number(value);
+  if (Number.isFinite(parsed) && parsed > 0) {
+    config.rewards.threshold = Math.round(parsed * 100) / 100;
+    if (persist) {
+      try {
+        const { setSystemSetting } = await import('../db/index.js');
+        await setSystemSetting('reward_threshold', config.rewards.threshold);
+      } catch {}
+    }
+  }
+  return config.rewards.threshold;
+}
+
+export async function setRewardAmount(value, persist = true) {
+  const parsed = Number(value);
+  if (Number.isFinite(parsed) && parsed >= 0) {
+    config.rewards.amount = Math.round(parsed * 100) / 100;
+    if (persist) {
+      try {
+        const { setSystemSetting } = await import('../db/index.js');
+        await setSystemSetting('reward_amount', config.rewards.amount);
+      } catch {}
+    }
+  }
+  return config.rewards.amount;
+}
+
+export async function setLevelThreshold(tier, value, persist = true) {
+  const parsed = Number(value);
+  if (!['silver', 'gold', 'diamond'].includes(tier)) return 0;
+  if (Number.isFinite(parsed) && parsed > 0) {
+    config.levels[tier] = Math.round(parsed * 100) / 100;
+    if (persist) {
+      try {
+        const { setSystemSetting } = await import('../db/index.js');
+        await setSystemSetting(`level_${tier}`, config.levels[tier]);
+      } catch {}
+    }
+  }
+  return config.levels[tier];
+}
+
 const BRAND_TO_ENV_MAP = {
   brand_name: 'BRAND_NAME',
   brand_tagline: 'BRAND_TAGLINE',
@@ -347,6 +416,23 @@ export function applyPersistedSettings(settingsList = []) {
       config.autoTopupApproval = item.value === 'true' || item.value === '1';
     } else if (item.key === 'maintenance_mode') {
       config.maintenanceMode = item.value === 'true' || item.value === '1';
+    } else if (item.key === 'rewards_enabled') {
+      config.rewards.enabled = item.value !== 'false' && item.value !== '0';
+    } else if (item.key === 'reward_threshold') {
+      const v = Number(item.value);
+      if (Number.isFinite(v) && v > 0) config.rewards.threshold = v;
+    } else if (item.key === 'reward_amount') {
+      const v = Number(item.value);
+      if (Number.isFinite(v) && v >= 0) config.rewards.amount = v;
+    } else if (item.key === 'level_silver') {
+      const v = Number(item.value);
+      if (Number.isFinite(v) && v > 0) config.levels.silver = v;
+    } else if (item.key === 'level_gold') {
+      const v = Number(item.value);
+      if (Number.isFinite(v) && v > 0) config.levels.gold = v;
+    } else if (item.key === 'level_diamond') {
+      const v = Number(item.value);
+      if (Number.isFinite(v) && v > 0) config.levels.diamond = v;
     } else {
       setBrandSetting(item.key, item.value, false);
     }

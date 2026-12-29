@@ -25,6 +25,7 @@ import {
   setBrandSetting,
   toggleAutoTopup,
   toggleMaintenanceMode,
+  toggleRewardsEnabled,
 } from '../config/config.js';
 import {
   getOrderSummary,
@@ -79,6 +80,7 @@ import {
   getAdminSmmControlKeyboard,
   getAdminSmmProfitKeyboard,
   getAdminSmmLimitKeyboard,
+  getAdminRewardsLevelsKeyboard,
 } from '../keyboards/adminKeyboards.js';
 
 /**
@@ -628,6 +630,121 @@ export async function toggleMaintenanceModeAction(ctx) {
 }
 
 /**
+ * Show Rewards & VIP Level Limits Control Panel
+ */
+export async function showRewardsLevelsControl(ctx) {
+  if (!isAdminUser(ctx)) return;
+  pendingAdminConfigByUser.delete(String(ctx.from.id));
+  pendingAdminUserAction.delete(String(ctx.from.id));
+
+  const r = config.rewards || { enabled: true, threshold: 50, amount: 1 };
+  const l = config.levels || { silver: 20, gold: 50, diamond: 100 };
+
+  const text = [
+    `🎁 <b>Top-Up Rewards & VIP Level Limits</b>`,
+    `━━━━━━━━━━━━━━━━━━━━`,
+    `<b>💰 Auto Top-Up Milestone Reward:</b>`,
+    `• Status: ${r.enabled ? '🟢 <b>ON</b>' : '🔴 <b>OFF</b>'}`,
+    `• Every <code>${formatCurrency(r.threshold)}</code> deposited → <b>+${formatCurrency(r.amount)}</b> auto bonus`,
+    ``,
+    `<b>🏆 VIP Level Spending Thresholds:</b>`,
+    `• ✨ New Member: <code>$0.00</code>`,
+    `• 🥉 Bronze Member: <code>&gt; $0.00</code>`,
+    `• 🥈 Silver Member: <code>${formatCurrency(l.silver)}+</code>`,
+    `• 🥇 Gold VIP: <code>${formatCurrency(l.gold)}+</code>`,
+    `• 💎 Diamond VIP: <code>${formatCurrency(l.diamond)}+</code>`,
+    `━━━━━━━━━━━━━━━━━━━━`,
+    `👇 <i>Tap any button below to update (saved permanently to database):</i>`,
+  ].join('\n');
+
+  const keyboard = getAdminRewardsLevelsKeyboard(
+    r.enabled,
+    r.threshold,
+    r.amount,
+    l.silver,
+    l.gold,
+    l.diamond
+  );
+
+  if (ctx.callbackQuery) {
+    try {
+      await ctx.editMessageText(text, { parse_mode: 'HTML', ...keyboard });
+      await ctx.answerCbQuery();
+      return;
+    } catch {}
+  }
+  await ctx.reply(text, { parse_mode: 'HTML', ...keyboard });
+}
+
+export async function toggleRewardsAction(ctx) {
+  if (!isAdminUser(ctx)) return;
+  const enabled = await toggleRewardsEnabled();
+  if (ctx.callbackQuery) {
+    await ctx.answerCbQuery(`🎁 Auto Top-Up Reward is now ${enabled ? 'ON' : 'OFF'}!`, { show_alert: true });
+    return showRewardsLevelsControl(ctx);
+  }
+  await ctx.reply(`🎁 <b>Auto Top-Up Reward is now ${enabled ? 'ON' : 'OFF'}.</b>`, { parse_mode: 'HTML' });
+  return showRewardsLevelsControl(ctx);
+}
+
+export async function promptRewardThreshold(ctx) {
+  if (!isAdminUser(ctx)) return;
+  pendingAdminConfigByUser.set(String(ctx.from.id), {
+    type: 'custom_reward_threshold',
+    label: 'Top-Up Reward Threshold ($)',
+  });
+  if (ctx.callbackQuery) await ctx.answerCbQuery();
+  await ctx.reply(
+    `🎯 <b>Set Top-Up Reward Threshold</b>\n\n` +
+    `Current: <code>${formatCurrency(config.rewards?.threshold ?? 50)}</code>\n\n` +
+    `Send the cumulative deposit amount (USD) required for each bonus (e.g. <code>25</code>, <code>50</code>, <code>100</code>):`,
+    {
+      parse_mode: 'HTML',
+      ...Markup.inlineKeyboard([[Markup.button.callback('❌ Cancel', 'admin_rewards_levels')]]),
+    }
+  );
+}
+
+export async function promptRewardAmount(ctx) {
+  if (!isAdminUser(ctx)) return;
+  pendingAdminConfigByUser.set(String(ctx.from.id), {
+    type: 'custom_reward_amount',
+    label: 'Top-Up Reward Bonus Amount ($)',
+  });
+  if (ctx.callbackQuery) await ctx.answerCbQuery();
+  await ctx.reply(
+    `💵 <b>Set Top-Up Reward Bonus Amount</b>\n\n` +
+    `Current: <code>${formatCurrency(config.rewards?.amount ?? 1)}</code>\n\n` +
+    `Send the free bonus amount (USD) awarded per milestone (e.g. <code>0.50</code>, <code>1</code>, <code>2</code>, <code>5</code>):`,
+    {
+      parse_mode: 'HTML',
+      ...Markup.inlineKeyboard([[Markup.button.callback('❌ Cancel', 'admin_rewards_levels')]]),
+    }
+  );
+}
+
+export async function promptLevelThreshold(ctx, tier) {
+  if (!isAdminUser(ctx)) return;
+  const cleanTier = ['silver', 'gold', 'diamond'].includes(tier) ? tier : 'silver';
+  const tierLabels = { silver: '🥈 Silver Member', gold: '🥇 Gold VIP', diamond: '💎 Diamond VIP' };
+  const currentVal = Number(config.levels?.[cleanTier] ?? 20);
+  pendingAdminConfigByUser.set(String(ctx.from.id), {
+    type: `custom_level_${cleanTier}`,
+    label: `${tierLabels[cleanTier]} Minimum Spend ($)`,
+  });
+  if (ctx.callbackQuery) await ctx.answerCbQuery();
+  await ctx.reply(
+    `🏆 <b>Set ${tierLabels[cleanTier]} Spending Limit</b>\n\n` +
+    `Current minimum spend: <code>${formatCurrency(currentVal)}</code>\n\n` +
+    `Send the new minimum total spend (USD) required for ${tierLabels[cleanTier]} (e.g. <code>20</code>, <code>50</code>, <code>100</code>, <code>200</code>):`,
+    {
+      parse_mode: 'HTML',
+      ...Markup.inlineKeyboard([[Markup.button.callback('❌ Cancel', 'admin_rewards_levels')]]),
+    }
+  );
+}
+
+/**
  * Prompt for Custom Profit Percent
  */
 export async function promptCustomProfit(ctx) {
@@ -885,10 +1002,13 @@ export async function promptUserSearch(ctx) {
  */
 function resolveAdminUserLevel(totalSpent = 0) {
   const spent = Number(totalSpent || 0);
-  if (spent >= 100) return { label: '💎 Diamond VIP', next: null };
-  if (spent >= 50) return { label: '🥇 Gold VIP', next: { name: 'Diamond VIP', remaining: Math.max(0, 100 - spent) } };
-  if (spent >= 20) return { label: '🥈 Silver Member', next: { name: 'Gold VIP', remaining: Math.max(0, 50 - spent) } };
-  if (spent > 0) return { label: '🥉 Bronze Member', next: { name: 'Silver', remaining: Math.max(0, 20 - spent) } };
+  const silverMin = Number(config.levels?.silver || 20);
+  const goldMin = Number(config.levels?.gold || 50);
+  const diamondMin = Number(config.levels?.diamond || 100);
+  if (spent >= diamondMin) return { label: '💎 Diamond VIP', next: null };
+  if (spent >= goldMin) return { label: '🥇 Gold VIP', next: { name: 'Diamond VIP', remaining: Math.max(0, diamondMin - spent) } };
+  if (spent >= silverMin) return { label: '🥈 Silver Member', next: { name: 'Gold VIP', remaining: Math.max(0, goldMin - spent) } };
+  if (spent > 0) return { label: '🥉 Bronze Member', next: { name: 'Silver', remaining: Math.max(0, silverMin - spent) } };
   return { label: '✨ New Member', next: { name: 'Bronze', remaining: 0.01 } };
 }
 

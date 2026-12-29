@@ -47,6 +47,11 @@ import {
   showSmmStockInspector,
   toggleAutoTopupAction,
   toggleMaintenanceModeAction,
+  showRewardsLevelsControl,
+  toggleRewardsAction,
+  promptRewardThreshold,
+  promptRewardAmount,
+  promptLevelThreshold,
   promptCustomProfit,
   promptCustomLimit,
   showProfitReport,
@@ -349,6 +354,11 @@ bot.action('export_orders', exportCsv);
 bot.action('admin_backup_db', backupDatabase);
 bot.action('admin_toggle_auto_topup', toggleAutoTopupAction);
 bot.action('admin_toggle_maintenance', toggleMaintenanceModeAction);
+bot.action('admin_rewards_levels', showRewardsLevelsControl);
+bot.action('admin_toggle_rewards', toggleRewardsAction);
+bot.action('admin_reward_threshold_prompt', promptRewardThreshold);
+bot.action('admin_reward_amount_prompt', promptRewardAmount);
+bot.action(/^admin_level_prompt:(silver|gold|diamond)$/, (ctx) => promptLevelThreshold(ctx, ctx.match[1]));
 bot.action('admin_custom_profit_prompt', promptCustomProfit);
 bot.action('admin_custom_limit_prompt', promptCustomLimit);
 bot.action('admin_profit_menu', showProfitMenu);
