@@ -292,6 +292,48 @@ export function matchesCountryQuery(code, country, rawQuery) {
 }
 
 /**
+ * Resolves a single 2-letter ISO code from a user query (flag emoji, dial code, ISO code, or country name).
+ * Returns '' if no clear single match is found.
+ */
+export function resolveIsoFromQuery(rawQuery) {
+  const query = String(rawQuery || '').trim();
+  if (!query) return '';
+
+  // 1. Flag emoji (e.g. 🇰🇭 -> KH)
+  const isoFromFlag = flagEmojiToIso(query);
+  if (isoFromFlag) return isoFromFlag === 'UK' ? 'GB' : isoFromFlag;
+
+  const qLower = query.toLowerCase();
+  const qCleanCode = qLower.replace(/[^a-z]/g, '').toUpperCase();
+  const qDigits = query.replace(/[^0-9]/g, '');
+
+  // 2. Exact dial code (e.g. +855 -> KH)
+  if (qDigits && query.replace(/[+\s\-()0-9]/g, '').length === 0) {
+    const exactDialMatches = Object.entries(COUNTRY_DIAL_CODES)
+      .filter(([iso, dial]) => dial === qDigits && iso !== 'UK');
+    if (exactDialMatches.length === 1) return exactDialMatches[0][0];
+  }
+
+  // 3. Exact ISO code (e.g. KH -> KH)
+  if (qCleanCode.length === 2 && COUNTRY_DIAL_CODES[qCleanCode]) {
+    return qCleanCode === 'UK' ? 'GB' : qCleanCode;
+  }
+
+  // 4. Exact country name match (e.g. cambodia -> KH)
+  if (COUNTRY_NAME_TO_CODE[qLower]) {
+    const mapped = COUNTRY_NAME_TO_CODE[qLower];
+    return mapped === 'UK' ? 'GB' : mapped;
+  }
+
+  // 5. Lookup against CODE_TO_COUNTRY_NAME
+  const nameMatch = Object.entries(CODE_TO_COUNTRY_NAME)
+    .find(([_, name]) => name.toLowerCase() === qLower);
+  if (nameMatch) return nameMatch[0] === 'UK' ? 'GB' : nameMatch[0];
+
+  return '';
+}
+
+/**
  * Normalizes price values from API or database.
  */
 export function normalizePrice(value) {

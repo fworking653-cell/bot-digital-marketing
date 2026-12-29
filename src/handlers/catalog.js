@@ -49,6 +49,7 @@ import {
   getCountryFullName,
   getCountryDialCode,
   matchesCountryQuery,
+  resolveIsoFromQuery,
   formatCurrency,
   formatStock,
   calculateCustomerPrice,
@@ -325,6 +326,66 @@ export async function handleCountrySearch(ctx, query) {
       ...Markup.inlineKeyboard(rows),
     });
     return;
+  }
+
+  // Live supplier check fallback: resolves exact country (e.g. +855 -> KH) even if cache missed it or it is out of stock
+  const fallbackIso = resolveIsoFromQuery(query);
+  if (fallbackIso) {
+    const liveInfo = await getCountryInfo(fallbackIso);
+    if (liveInfo && (liveInfo.code || liveInfo.name)) {
+      const liveCode = getCountryShortCode(liveInfo.code || fallbackIso, liveInfo.name);
+      const liveQty = Number(liveInfo.qty ?? liveInfo.count ?? liveInfo.stock ?? liveInfo.quantity ?? 0);
+      const liveFlag = getCountryFlag(liveCode);
+      const liveName = getCountryFullName(liveCode, liveInfo.name);
+      const liveDial = getCountryDialCode(liveCode, liveInfo.name);
+      const dialText = liveDial ? ` (+${liveDial})` : '';
+
+      // If supplier actually HAS live stock and price is allowed -> open purchase preview immediately!
+      if (liveQty > 0 && isCustomerAllowed(liveInfo.price)) {
+        return buyCountry(ctx, liveCode);
+      }
+
+      if (liveQty <= 0) {
+        const outOfStockText = lang === 'km'
+          ? [
+              `⚠️ <b>${liveFlag} ${escapeHtml(liveName)}${dialText} — អស់ពីស្តុកបណ្តោះអាសន្ន</b>`,
+              `━━━━━━━━━━━━━━━━━━━━`,
+              `📦 <b>ស្ថានភាពស្តុក៖</b> 🔴 Out of Stock (<code>0</code>)`,
+              `ℹ️ <i>ប្រព័ន្ធស្វែងរកឃើញប្រទេសនេះត្រឹមត្រូវ ប៉ុន្តែអ្នកផ្គត់ផ្គង់ (Supplier) កំពុងអស់លេខបណ្តោះអាសន្ន។</i>`,
+              ``,
+              `👇 <i>សូមជ្រើសរើសប្រទេសផ្សេង ឬព្យាយាមម្តងទៀតពេលស្តុកចូលវិញ៖</i>`,
+            ].join('\n')
+          : (lang === 'zh'
+            ? [
+                `⚠️ <b>${liveFlag} ${escapeHtml(liveName)}${dialText} — 暂时缺货</b>`,
+                `━━━━━━━━━━━━━━━━━━━━`,
+                `📦 <b>库存状态：</b> 🔴 Out of Stock (<code>0</code>)`,
+                `ℹ️ <i>已匹配到该国家，但供应商当前库存为 0。</i>`,
+                ``,
+                `👇 <i>请选择其他国家或稍后再试：</i>`,
+              ].join('\n')
+            : [
+                `⚠️ <b>${liveFlag} ${escapeHtml(liveName)}${dialText} — Currently Out of Stock</b>`,
+                `━━━━━━━━━━━━━━━━━━━━`,
+                `📦 <b>Stock Status:</b> 🔴 Out of Stock (<code>0</code>)`,
+                `ℹ️ <i>Country found, but our supplier currently has 0 accounts available for ${escapeHtml(liveName)}.</i>`,
+                ``,
+                `👇 <i>Please choose another country or check back later:</i>`,
+              ].join('\n'));
+
+        await ctx.reply(outOfStockText, {
+          parse_mode: 'HTML',
+          ...Markup.inlineKeyboard([
+            [Markup.button.callback(t(lang, 'btn_search_country_again'), 'search_country')],
+            [
+              Markup.button.callback(t(lang, 'btn_back_countries'), 'countries'),
+              Markup.button.callback(t(lang, 'btn_menu'), 'menu'),
+            ],
+          ]),
+        });
+        return;
+      }
+    }
   }
 
   const notFoundText = lang === 'km'
