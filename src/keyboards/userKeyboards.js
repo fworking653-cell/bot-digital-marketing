@@ -61,11 +61,6 @@ export function getCountriesPaginationKeyboard(countriesList, currentPage = 1, p
 
   const rows = [];
 
-  // Search country button at the top (above all country buttons)
-  rows.push([
-    Markup.button.callback(t(lang, 'btn_search_country'), 'search_country'),
-  ]);
-
   for (let i = 0; i < pageItems.length; i += 2) {
     const chunk = pageItems.slice(i, i + 2);
     rows.push(
@@ -95,6 +90,11 @@ export function getCountriesPaginationKeyboard(countriesList, currentPage = 1, p
     navRow.push(Markup.button.callback(t(lang, 'btn_next'), `countries_page:${safePage + 1}`));
   }
   rows.push(navRow);
+
+  // Search country button at the bottom (above Refresh / Main Menu)
+  rows.push([
+    Markup.button.callback(t(lang, 'btn_search_country'), 'search_country'),
+  ]);
 
   // Bottom controls
   rows.push([
