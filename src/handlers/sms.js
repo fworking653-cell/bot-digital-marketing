@@ -181,11 +181,14 @@ export async function fetchSmsCode(ctx, options = null) {
     const safeCode = escapeHtml(code);
     const safePass = pass ? escapeHtml(pass) : null;
 
-    const orderCountryFlag = recent && recent.country_code && !['AI', 'SMM'].includes(recent.country_code)
+    const isMatchingOrder = recent && String(recent.phone_number) === String(phoneNumber);
+    const orderCountryFlag = isMatchingOrder && recent.country_code && !['AI', 'SMM'].includes(recent.country_code)
       ? `${getCountryFlag(getCountryShortCode(recent.country_code, recent.country_name))} ${escapeHtml(getCountryShortCode(recent.country_code, recent.country_name))}`
       : '';
-    const orderPrice = recent && recent.price ? `${Number(recent.price).toFixed(2)} USD` : '';
-    const orderIdLine = recent && recent.id ? `<u><b>OrderID:</b></u> <code>${recent.id}</code> ✅` : '';
+    const orderPrice = isMatchingOrder && recent.price && Number.isFinite(Number(recent.price))
+      ? `${Number(recent.price).toFixed(2)} USD`
+      : '';
+    const orderIdLine = isMatchingOrder && recent.id ? `<u><b>OrderID:</b></u> <code>${recent.id}</code> ✅` : '';
 
     const quickEnterMsg = lang === 'km'
       ? '⚡ <b>រហ័សឡើង!</b> សូមយកកូដនេះទៅបញ្ចូលក្នុង Telegram ក្នុងរង្វង់ <b>១ នាទី</b>!'
