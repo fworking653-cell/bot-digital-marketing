@@ -168,39 +168,55 @@ export async function fetchSmsCode(ctx, options = null) {
 
     // Code received successfully!
     const code = String(result.code).trim();
-    const pass = result.pass ? String(result.pass).trim() : null;
+    const rawPass = result.pass ?? result.password ?? result.twofa ?? null;
+    const pass = rawPass ? String(rawPass).trim() : null;
+    const rawPhone = String(phoneNumber).trim();
+    const displayPhone = /^\d+$/.test(rawPhone) ? `+${rawPhone}` : rawPhone;
 
     // Cache immediately & persist to DB so it can never be lost or overwritten by "No code"
     deliveredOtpCache.set(String(phoneNumber), { code, pass, receivedAt: Date.now() });
     await saveTelegramOtpToOrder(ctx.from.id, phoneNumber, code, pass);
 
-    const safePhone = escapeHtml(phoneNumber);
+    const safePhone = escapeHtml(displayPhone);
     const safeCode = escapeHtml(code);
     const safePass = pass ? escapeHtml(pass) : null;
 
+    const orderCountryFlag = recent && recent.country_code && !['AI', 'SMM'].includes(recent.country_code)
+      ? `${getCountryFlag(getCountryShortCode(recent.country_code, recent.country_name))} ${escapeHtml(getCountryShortCode(recent.country_code, recent.country_name))}`
+      : '';
+    const orderPrice = recent && recent.price ? `${Number(recent.price).toFixed(2)} USD` : '';
+    const orderIdLine = recent && recent.id ? `<u><b>OrderID:</b></u> <code>${recent.id}</code> ✅` : '';
+
     const quickEnterMsg = lang === 'km'
-      ? '⚡ <b>រហ័សឡើង!</b> សូមយកកូដនេះទៅបញ្ចូលក្នុង Telegram របស់អ្នកឥឡូវនេះក្នុងរង្វង់ <b>១ នាទី</b> ដើម្បីចូលប្រើប្រាស់។\n<i>បន្ទាប់ពី Login រួច គណនី Telegram នឹងដំណើរការលើទូរស័ព្ទរបស់អ្នកជាអចិន្ត្រៃយ៍!</i>'
+      ? '⚡ <b>រហ័សឡើង!</b> សូមយកកូដនេះទៅបញ្ចូលក្នុង Telegram ក្នុងរង្វង់ <b>១ នាទី</b>!'
       : (lang === 'zh'
-        ? '⚡ <b>请尽快操作！</b> 请在 <b>1 分钟内</b> 将此验证码输入至 Telegram 客户端以完成登录。\n<i>登录成功后，该账号将永久保存在您的设备上！</i>'
-        : '⚡ <b>Quick!</b> Enter this code into your Telegram app now within <b>1 minute</b> to complete login.\n<i>Once logged in, the Telegram Account is permanently active on your device!</i>');
+        ? '⚡ <b>请尽快操作！</b> 请在 <b>1 分钟内</b> 输入验证码完成登录！'
+        : '⚡ <b>Quick!</b> Enter this code in Telegram within <b>1 minute</b>!');
 
     const successText = [
-      `<b>${t(lang, 'otp_received_title')}</b>`,
-      '',
-      `📱 <b>${t(lang, 'account_phone')}:</b> <code>${safePhone}</code>`,
-      `🔢 <b>${t(lang, 'otp_code')}:</b>`,
-      `👉 <code>${safeCode}</code> <i>(tap to copy)</i>`,
-      safePass ? `🔐 <b>2FA Password:</b> <code>${safePass}</code>` : '',
+      orderIdLine,
+      orderCountryFlag ? `<b>Country:</b> ${orderCountryFlag}` : '',
+      `<b>Number:</b> <code>${safePhone}</code>`,
+      orderPrice ? `<b>Price:</b> ${orderPrice}` : '',
+      `<b>Code:</b> <code>${safeCode}</code> 💚`,
+      safePass ? `<b>Pass:</b> <code>${safePass}</code>` : '',
       '',
       quickEnterMsg,
     ].filter(Boolean).join('\n');
 
+    // Clean TG-Lion style tap-to-copy summary bubble (matches reference screenshot)
+    const copyCardText = [
+      `✅ <u><b>NUMBER :</b></u> <code>${safePhone}</code>`,
+      `💬 <u><b>CODE :</b></u> <code>${safeCode}</code>`,
+      safePass ? `💬 <u><b>PASS :</b></u> <code>${safePass}</code>` : '',
+    ].filter(Boolean).join('\n');
+
     const actionKeyboard = Markup.inlineKeyboard([
-      [Markup.button.callback(t(lang, 'btn_refresh'), 'get_code')],
       [
+        Markup.button.callback(t(lang, 'btn_refresh'), 'get_code'),
         buildBuyAgainButton(recent, lang),
-        Markup.button.callback(t(lang, 'btn_menu'), 'menu'),
       ],
+      [Markup.button.callback(t(lang, 'btn_menu'), 'menu')],
     ]);
 
     // 1. ALWAYS deliver to the customer FIRST (with guaranteed fallback if editMessageText or HTML fails)
@@ -231,10 +247,15 @@ export async function fetchSmsCode(ctx, options = null) {
         deliveredToCustomer = true;
       } catch (replyErr) {
         console.error(`HTML reply failed for OTP to user ${userId}, sending plain text fallback:`, replyErr?.message);
-        const plainText = `🎉 Telegram Login Code: ${code}\nPhone: ${phoneNumber}${pass ? `\n2FA Password: ${pass}` : ''}`;
+        const plainText = `NUMBER : ${displayPhone}\nCODE : ${code}${pass ? `\nPASS : ${pass}` : ''}`;
         await ctx.reply(plainText, { ...actionKeyboard });
         deliveredToCustomer = true;
       }
+    }
+
+    // Send the clean tap-to-copy bubble right after on fresh live code delivery (no duplicate spam on Refresh)
+    if (!result.fromCache) {
+      await ctx.reply(copyCardText, { parse_mode: 'HTML' }).catch(() => {});
     }
 
     // 2. Only notify Order Channel if this is a fresh live fetch (avoid duplicate channel spam when user re-taps Refresh)
